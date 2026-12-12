@@ -38,18 +38,24 @@
 
 8. Copy and paste this command into the **Command Prompt**, then press <kbd>↵ Enter</kbd>:
    ```
-   docker run -dp 8360:8360 -v mgw-data:/app/data --name mgw-app --restart always sergree/matchering-web
+   docker run -dp 127.0.0.1:8360:8360 -v mgw-data:/app/data --name mgw-app --restart always sergree/matchering-web
    ```
 
    ![Win Step 9](https://raw.githubusercontent.com/sergree/matchering/master/images/win_step_9.png)
+
+   *Take the command from the text above, not from the screenshot: it shows an older one*
 
 9. Wait for **Matchering 2.0** to load. It will print `Status: Downloaded newer image...`
 
    ![Win Step 10](https://raw.githubusercontent.com/sergree/matchering/master/images/win_step_10.png)
 
+   *It shows the older command too*
+
 10. Enjoy your **Matchering 2.0** at 🎉 **http://127.0.0.1:8360** 🎉 It will also run automatically at startup
 
     ![Win Step 11](https://raw.githubusercontent.com/sergree/matchering/master/images/win_step_11.png)
+
+*Running **Matchering** on a separate machine in your local network (a **Matchering Box**)? Replace `127.0.0.1` with its LAN address, like `-dp 192.168.1.50:8360:8360`. Don't remove the address completely: the port will be open on all network interfaces. The app has no login, so trusted networks only. See [Keep the Privacy]*
 
 ### IMPORTANT: Read the [Keep the Privacy] page if you would like to host our web application publicly!
 
