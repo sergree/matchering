@@ -56,6 +56,15 @@ def process(
     else:
         raise RuntimeError('"reference" must be a string (filename) or a list of strings')
 
+    for weights in (reference_weights_levels, reference_weights_frequencies):
+        if weights is not None and (
+            not isinstance(weights, (list, tuple))
+            or len(weights) != len(references)
+            or any(w < 0 for w in weights)
+            or sum(weights) <= 0
+        ):
+            raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
+
     # Get a temporary folder for converting mp3's
     temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
 

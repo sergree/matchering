@@ -238,11 +238,11 @@ def main(
     target: np.ndarray,
     reference: Union[np.ndarray, list],
     config: Config,
-    reference_weights_levels: list = None,
-    reference_weights_frequencies: list = None,
     need_default: bool = True,
     need_no_limiter: bool = False,
     need_no_limiter_normalized: bool = False,
+    reference_weights_levels: list = None,
+    reference_weights_frequencies: list = None,
 ) -> (np.ndarray, np.ndarray, np.ndarray):
     # Handle single reference or list of references
     if isinstance(reference, np.ndarray):

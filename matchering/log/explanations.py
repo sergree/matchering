@@ -66,6 +66,8 @@ __en = {
     Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED: "Track length is exceeded in the REFERENCE file",
     Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL: "The track length is too small in the REFERENCE file",
     Code.ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED: "The number of channels exceeded in the REFERENCE file",
+    Code.ERROR_REFERENCE_WEIGHTS: "Invalid reference weights. "
+    "Use one non-negative weight per reference, with a positive sum",
     Code.ERROR_UNKNOWN: "Unknown error",
     Code.ERROR_VALIDATION: "Validation failed! Please let the developers know about this error!",
 }

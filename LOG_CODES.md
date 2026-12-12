@@ -47,5 +47,6 @@ This is done for the convenience of connecting this module to various backends. 
 4102|Track length is exceeded in the REFERENCE file
 4103|The track length is too small in the REFERENCE file
 4104|The number of channels exceeded in the REFERENCE file
+4105|Invalid reference weights. Use one non-negative weight per reference, with a positive sum
 4201|Unknown error
 4202|Validation failed! Please let the developers know about this error!

@@ -20,6 +20,7 @@ __credits__ = [
     "Chin Yun Yu",
     "Elizaveta Grishakova",
     "Zicklag",
+    "soundsnep",
 ]
 __maintainer__ = "Sergree"
 __email__ = "sergree@vk.com"
