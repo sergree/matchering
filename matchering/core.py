@@ -18,6 +18,9 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import math
+import os
+
 from .log import Code, info, debug, debug_line, ModuleError
 from . import Config, Result
 from .loader import load
@@ -34,10 +37,10 @@ def process(
     reference,
     results: list,
     config: Config = Config(),
-    reference_weights_levels = None,
-    reference_weights_frequencies = None,
     preview_target: Result = None,
     preview_result: Result = None,
+    reference_weights_levels = None,
+    reference_weights_frequencies = None,
 ):
     debug(
         "Please give us a star to help the project: https://github.com/sergree/matchering"
@@ -49,20 +52,25 @@ def process(
         raise RuntimeError(f"The result list is empty")
 
     # Handle single reference for backward compatibility
-    if isinstance(reference, str):
+    if isinstance(reference, (str, os.PathLike)):
         references = [reference]
     elif isinstance(reference, list):
         references = reference
     else:
-        raise RuntimeError('"reference" must be a string (filename) or a list of strings')
+        raise RuntimeError('"reference" must be a file name or a list of file names')
 
     for weights in (reference_weights_levels, reference_weights_frequencies):
-        if weights is not None and (
-            not isinstance(weights, (list, tuple))
-            or len(weights) != len(references)
-            or any(w < 0 for w in weights)
-            or sum(weights) <= 0
-        ):
+        if weights is None:
+            continue
+        valid = isinstance(weights, (list, tuple)) and len(weights) == len(references)
+        if valid:
+            try:
+                total = sum(weights)
+                valid = all(math.isfinite(w) and w >= 0 for w in weights)
+                valid = valid and math.isfinite(total) and total > 0
+            except (TypeError, ValueError, OverflowError):
+                valid = False
+        if not valid:
             raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
 
     # Get a temporary folder for converting mp3's
