@@ -1,0 +1,127 @@
+# Cases of the regression stand. Paths are relative to the audio folder:
+#   synthetic/  is written by synthetic.py
+#   cc0/        is downloaded from cc_tracks.toml, only with --cc0
+# Optional keys:
+#   limiter_used = true    the case is pointless unless the limiter really worked
+#   log_contains = [".."]  every line must appear in the run log
+#   force_ffmpeg = true    read mp3 through ffmpeg even when libsndfile can read it
+#   slow = true            left out by --quick: for the full run before a hand-over
+
+[[case]]
+id = "normal_electronic"
+slow = true
+target = "synthetic/t_elec_44100.wav"
+reference = "synthetic/r_elec_44100.wav"
+
+[[case]]
+id = "normal_rock"
+slow = true
+target = "synthetic/t_rock_44100.wav"
+reference = "synthetic/r_rock_44100.wav"
+
+[[case]]
+id = "normal_acoustic"
+slow = true
+target = "synthetic/t_acou_44100.wav"
+reference = "synthetic/r_acou_44100.wav"
+
+[[case]]
+id = "loud_reference"
+target = "synthetic/t_sparse_44100.wav"
+reference = "synthetic/r_loud_44100.wav"
+limiter_used = true
+
+[[case]]
+id = "target_48k"
+target = "synthetic/t_elec_48000.wav"
+reference = "synthetic/r_elec60_44100.wav"
+
+[[case]]
+id = "target_96k"
+target = "synthetic/t_elec_96000.wav"
+reference = "synthetic/r_elec60_44100.wav"
+
+[[case]]
+id = "reference_48k"
+target = "synthetic/t_elec60_44100.wav"
+reference = "synthetic/r_elec_48000.wav"
+
+[[case]]
+id = "mono_target"
+target = "synthetic/t_mono_44100.wav"
+reference = "synthetic/r_elec60_44100.wav"
+
+[[case]]
+id = "mono_reference"
+target = "synthetic/t_elec60_44100.wav"
+reference = "synthetic/r_mono_44100.wav"
+
+[[case]]
+id = "mp3_target"
+target = "synthetic/t_elec60_44100.mp3"
+reference = "synthetic/r_elec60_44100.wav"
+
+[[case]]
+id = "mp3_reference"
+target = "synthetic/t_elec60_44100.wav"
+reference = "synthetic/r_elec60_44100.mp3"
+
+[[case]]
+id = "mp3_ffmpeg"
+target = "synthetic/t_elec60_44100.mp3"
+reference = "synthetic/r_elec60_44100.wav"
+force_ffmpeg = true
+log_contains = ["with ffmpeg"]
+
+[[case]]
+id = "long_15min"
+slow = true
+target = "synthetic/t_long_44100.wav"
+reference = "synthetic/r_elec_44100.wav"
+
+[[case]]
+id = "short"
+target = "synthetic/t_short_44100.wav"
+reference = "synthetic/r_short_44100.wav"
+
+[[case]]
+id = "hot_reference"
+target = "synthetic/t_elec60_44100.wav"
+reference = "synthetic/r_hot_44100.wav"
+
+# Real music under CC0 or public domain. It runs only with --cc0, never in the quick mode.
+# The reference is the louder track in the first four pairs, so the limiter has to work.
+
+[[case]]
+id = "cc0_acoustic_vs_hiphop"
+target = "cc0/cc0_06.flac"
+reference = "cc0/cc0_02.mp3"
+limiter_used = true
+
+[[case]]
+id = "cc0_chill_vs_loud_rock"
+target = "cc0/cc0_01.flac"
+reference = "cc0/cc0_09.flac"
+limiter_used = true
+
+[[case]]
+id = "cc0_march_vs_classical"
+target = "cc0/cc0_07.flac"
+reference = "cc0/cc0_08.flac"
+limiter_used = true
+
+[[case]]
+id = "cc0_rock"
+target = "cc0/cc0_03.flac"
+reference = "cc0/cc0_09.flac"
+limiter_used = true
+
+[[case]]
+id = "cc0_ballad_vs_jazz"
+target = "cc0/cc0_04.flac"
+reference = "cc0/cc0_05.flac"
+
+[[case]]
+id = "cc0_loud_target"
+target = "cc0/cc0_09.flac"
+reference = "cc0/cc0_02.mp3"

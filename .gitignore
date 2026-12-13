@@ -14,3 +14,6 @@ desktop.ini
 
 *.pyc
 mg_cli.py
+
+# audio of the regression stand, written by tools/regress/synthetic.py
+.regress-audio/

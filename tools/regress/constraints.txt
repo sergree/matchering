@@ -1,0 +1,7 @@
+# The same dependency versions in both environments of the regression stand:
+# the base (matchering from PyPI) and the candidate (the working tree).
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+resampy==0.4.3
+statsmodels==0.15.0

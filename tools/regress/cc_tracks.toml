@@ -1,0 +1,91 @@
+# CC0 or public domain tracks for the regression stand. The audio is never
+# committed: with --cc0, regress.py downloads each track into
+# <audio folder>/cc0/ and checks the hash. A dead link or no network only skips
+# the CC0 cases, with a note in the output; the stand still runs on synthetic
+# audio. One entry per track:
+#
+# [[track]]
+# id = "cc0_01"                               # also the file name: cc0_01.<ext>
+# title = "Artist - Track"
+# url = "https://example.com/track.flac"
+# license = "CC0-1.0"                        # or a public domain mark
+# license_url = "https://example.com/track"  # the page where the author states the licence
+# sha256 = "64 hex digits"
+# referer = "https://example.com/"           # only for hosts that refuse downloads without it
+
+[[track]]
+id = "cc0_01"
+title = "fourtrack - nobody baby"
+url = "https://ccmixter.org/content/fourtrack/fourtrack_-_nobody_baby.flac"
+license = "CC0-1.0"
+license_url = "https://ccmixter.org/files/fourtrack/60859"
+sha256 = "7a85b7067517bc1ce759334b5d1e2794ac27e277b3a8b1dd41b3e2f66399e8cc"
+referer = "https://ccmixter.org/"
+
+[[track]]
+id = "cc0_02"
+title = "kimy - The Beautiful Rain"
+url = "https://ccmixter.org/content/kimy/kimy_-_The_Beautiful_Rain.mp3"
+license = "CC0-1.0"
+license_url = "https://ccmixter.org/files/kimy/51643"
+sha256 = "7c4104f0dd31501fe547868d27198e1b651ae9c64ab590f050e024b1cdc63a08"
+referer = "https://ccmixter.org/"
+
+[[track]]
+id = "cc0_03"
+title = "Stefan Kartenberg - Scintillating Love"
+url = "https://ccmixter.org/content/JeffSpeed68/JeffSpeed68_-_Scintillating_Love.flac"
+license = "CC0-1.0"
+license_url = "https://ccmixter.org/files/JeffSpeed68/55278"
+sha256 = "ccc9317f2c20f4a49ca8f7b345000a9e7e240161abd0657bca79c91ecb79e9c6"
+referer = "https://ccmixter.org/"
+
+[[track]]
+id = "cc0_04"
+title = "Reiswerk - We used to hang out"
+url = "https://ccmixter.org/content/Reiswerk/Reiswerk_-_We_used_to_hang_out.flac"
+license = "CC0-1.0"
+license_url = "https://ccmixter.org/files/Reiswerk/61450"
+sha256 = "5b2d18a747c6fa7d8b66690d0b3a3d863b02d81613e160e47da8e26dff500dde"
+referer = "https://ccmixter.org/"
+
+[[track]]
+id = "cc0_05"
+title = "Stefan Kartenberg - Missing Person"
+url = "https://ccmixter.org/content/JeffSpeed68/JeffSpeed68_-_Missing_Person.flac"
+license = "CC0-1.0"
+license_url = "https://ccmixter.org/files/JeffSpeed68/55917"
+sha256 = "804b288c8cfff8851a8473368c83bffd1f5cc268078ff26fd4fc1e54ddcb7b5a"
+referer = "https://ccmixter.org/"
+
+[[track]]
+id = "cc0_06"
+title = "Monplaisir - Red Hair, Blue Sky"
+url = "https://archive.org/download/Monplaisir-RelaxingUkulele/Monplaisir%20-%20Relaxing%20Ukulele%20-%2001%20Red%20Hair%2C%20Blue%20Sky.flac"
+license = "CC0-1.0"
+license_url = "https://loyaltyfreakmusic.com/music/relaxing-ukulele/"
+sha256 = "626c57fc5736b107a52521bc2616e365645c0d04d0c86c80f4f312650df5be10"
+
+[[track]]
+id = "cc0_07"
+title = "US Marine Band, cond. Timothy W. Foley - Entrance of the Gladiators"
+url = "https://upload.wikimedia.org/wikipedia/commons/7/76/Julius_Fu%C4%8D%C3%ADk%27s_%22Entrance_of_the_Gladiators%22%2C_performed_by_the_United_States_Marine_Band.flac"
+license = "Public domain: work of the US federal government"
+license_url = "https://commons.wikimedia.org/wiki/File:Julius_Fu%C4%8D%C3%ADk%27s_%22Entrance_of_the_Gladiators%22,_performed_by_the_United_States_Marine_Band.flac"
+sha256 = "0d175846549a732fc50cfed20f85018728188174ab0ea80bf97d1ac753822570"
+
+[[track]]
+id = "cc0_08"
+title = "Musopen - Grieg, In the Hall of the Mountain King"
+url = "https://archive.org/download/musopen-dvd-in-lossless-flac-format/Grieg%20-%20Peer%20Gynt/Peer%20Gynt%20Suite%20No.%201%2C%20Op.%2046%20-%20IV.%20In%20the%20Hall%20Of%20The%20Mountain%20King.flac"
+license = "Public Domain Mark 1.0"
+license_url = "https://archive.org/details/musopen-dvd-in-lossless-flac-format"
+sha256 = "b979e2452298ae47b62b8cfe9bb43266cf72e002c44c3d810ea4aeb459461ac0"
+
+[[track]]
+id = "cc0_09"
+title = "Pure Camomile Jam - You Don't Understand"
+url = "https://archive.org/download/gt427PureCamomileJam-PureCamomileJam/03YouDontUnderstand.flac"
+license = "CC0-1.0"
+license_url = "https://archive.org/details/gt427PureCamomileJam-PureCamomileJam"
+sha256 = "ec3bdfd82a2d49eb266d8f9c459d890cc50c5a8b20dabebd3f4bc80f7ea1b8c0"
