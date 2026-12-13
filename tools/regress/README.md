@@ -1,0 +1,86 @@
+# Regression stand
+
+Answers one question about your change: did the sound move or not. It runs the working tree and a released matchering on the same audio, in two environments with the same dependencies, and compares everything they write.
+
+## Run
+
+```
+python tools/regress/regress.py
+```
+
+Needs `uv` on `PATH` (it builds the two environments), `ffmpeg` for the mp3 case, and numpy, soundfile and scipy in the Python that starts it. Without those packages:
+
+```
+uv run --with numpy --with soundfile --with scipy python tools/regress/regress.py
+```
+
+A run downloads no audio. `uv` itself may fetch packages on the first run and keeps them in its cache; with `--offline` nothing touches the network and `uv` only uses its cache. The first run also writes about 0.5 GB of synthetic audio into `.regress-audio/`.
+
+The last lines say it all: `15 cases, 15 passed, 0 failed` (`21 cases` with `--cc0`), and the errors outside the cases when there are any. Exit code is 0 or 1; 2 when the stand cannot start at all (bad arguments, no `uv`).
+
+While you work, `--quick` runs only the fast synthetic cases (11 of 15, about 3 minutes) and takes neither own tracks nor `--cc0`. Run the full stand once before you hand a change over.
+
+All the cases of one side run in a single process, so the import of the library is paid once. The working tree is put on `PYTHONPATH`. Once the repository has a `pyproject.toml`, it is installed editable into its environment instead, without dependencies, so the package finds its own metadata.
+
+## What one case checks
+
+Every case asks for all result variants: 16-bit PCM, 24-bit PCM, float without limiter, float without limiter and normalized, a preview of the target and one of the result. Each result must have its expected format and at least one frame. Both runs must give:
+
+- the same samples bit for bit, in the same format, with no NaN or infinity anywhere;
+- byte-identical previews, cut from the same window;
+- the same EQ curves and resampler output, taken from two functions of the library itself, and the same count of them as the log reports;
+- the same log, except for timings and paths;
+- successful runs, with exactly the checks the case asks for, all `True`.
+
+Anything else fails: a planned case that did not run on both sides, a runner that crashed, a missing or extra file or case on either side, a run that imported another matchering. Zero files against zero files is a failure.
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `--base matchering==2.0.6` | the release to compare with |
+| `--audio-dir <folder>` | where the synthetic and CC0 audio lives (default `.regress-audio/` in the repository) |
+| `--own <folder>` | your own tracks: audio and `cases.toml` in that folder, shown as `own_01`...; their path and names never reach the console, `run.log` or `meta.json` |
+| `--tolerance` | for changes with slightly different arithmetic: EQ curve moves at most 0.05 dB, difference below -70 dB, true peak rises at most 0.01 dBTP |
+| `--cc0` | add the CC0 tracks into `<audio folder>/cc0/`; off by default, and the only thing in a run that downloads audio |
+| `--require-cc0` | with `--cc0`: fail when the tracks cannot be downloaded |
+| `--offline` | forbid the network: `uv` may only use its cache. Not together with `--cc0` |
+| `--quick` | for iterations: only the synthetic cases not marked `slow`, about 3 minutes; not together with `--own` or `--cc0` |
+| `--python 3.12` | Python for both environments |
+| `--keep` | keep the run folders to look at them. They hold local results of every case, your own tracks included |
+
+## Audio
+
+- **Synthetic** is the base. `synthetic.py` writes the same files on every run and on every machine; `synthetic.toml` in this folder holds the hashes and the stand stops when a file differs from them. The two mp3 hashes are informational: their bytes depend on the encoder build. Covers three genres, a loud reference, 48 and 96 kHz, mono, mp3, 15 minutes and a very short file.
+- **CC0** adds real music, only with `--cc0`: nine tracks, six pairs. `cc_tracks.toml` lists each track with a link, its licence, the page that states it and a hash. A dead link or no network only skips the CC0 cases, with a note in the output.
+- **Own** tracks are yours alone: the folder stays on your machine, nothing of it reaches git, CI or the output. Every audio file of the folder has to belong to a case, and every file named in a case has to be there.
+
+## Files
+
+| File | Role |
+|---|---|
+| `regress.py` | builds the environments, prepares the audio, runs and compares everything |
+| `cases.toml` | the cases: target, reference, expectations |
+| `run_case.py` | the cases of one side in one process of its environment (`--cases`, `--audio`, `--jobs`, `--out`) |
+| `compare.py` | two run folders against each other; exit code 1 on anything wrong |
+| `synthetic.py`, `synthetic.toml` | the generator and the hashes of its files |
+| `cc_tracks.toml`, `constraints.txt` | CC0 tracks; the dependency versions of both environments |
+| `true_peak.py` | true peak meter, 4x oversampling |
+| `common.py` | cases, expected files, thresholds |
+| `selftest.py` | the stand checks itself: every way to fool `compare.py` must fail |
+
+## Changing the synthetic audio
+
+Only on purpose. Edit `synthetic.py`, then run this where numpy, scipy and soundfile are installed, and commit both files together:
+
+```
+python tools/regress/synthetic.py <folder> --write-manifest
+```
+
+## Self test
+
+```
+python tools/regress/selftest.py
+```
+
+Run it where matchering can be imported. It needs about half a minute.
