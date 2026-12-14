@@ -25,10 +25,16 @@ class Result:
     def __init__(self, file: str, subtype: str, use_limiter: bool = True, normalize: bool = True):
         _, file_ext = os.path.splitext(file)
         file_ext = file_ext[1:].upper()
+        if not file_ext:
+            raise TypeError(
+                f"Cannot save the result to '{file}': the file name has no extension, the output format is unknown"
+            )
         if not sf.check_format(file_ext):
-            raise TypeError(f"{file_ext} format is not supported")
+            raise TypeError(f"Cannot save the result to '{file}': {file_ext} is not a supported output format")
         if not sf.check_format(file_ext, subtype):
-            raise TypeError(f"{file_ext} format does not have {subtype} subtype")
+            raise TypeError(
+                f"Cannot save the result to '{file}': the {file_ext} format does not have the {subtype} subtype"
+            )
         self.file = file
         self.subtype = subtype
         self.use_limiter = use_limiter

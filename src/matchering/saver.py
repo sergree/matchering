@@ -16,6 +16,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import os
+
 import numpy as np
 import soundfile as sf
 
@@ -25,5 +27,8 @@ from .log import debug
 def save(file: str, result: np.ndarray, sample_rate: int, subtype: str, name: str = "result") -> None:
     name = name.upper()
     debug(f"Saving the {name} {sample_rate} Hz Stereo {subtype} to: '{file}'...")
+    folder = os.path.dirname(file)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
     sf.write(file, result, sample_rate, subtype)
     debug(f"'{file}' is saved")

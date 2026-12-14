@@ -21,6 +21,15 @@ import math
 from .log import debug
 
 
+class ConfigError(ValueError, AssertionError):
+    pass
+
+
+def _check(condition: bool, message: str) -> None:
+    if not condition:
+        raise ConfigError(message)
+
+
 class LimiterConfig:
     def __init__(
         self,
@@ -33,25 +42,25 @@ class LimiterConfig:
         release_filter_order: int = 1,
         release_filter_coefficient: float = 800,
     ):
-        assert attack > 0
+        _check(attack > 0, '"attack" must be greater than 0')
         self.attack = attack
 
-        assert hold > 0
+        _check(hold > 0, '"hold" must be greater than 0')
         self.hold = hold
 
-        assert release > 0
+        _check(release > 0, '"release" must be greater than 0')
         self.release = release
 
         self.attack_filter_coefficient = attack_filter_coefficient
 
-        assert hold_filter_order > 0
-        assert isinstance(hold_filter_order, int)
+        _check(hold_filter_order > 0, '"hold_filter_order" must be greater than 0')
+        _check(isinstance(hold_filter_order, int), '"hold_filter_order" must be an integer')
         self.hold_filter_order = hold_filter_order
 
         self.hold_filter_coefficient = hold_filter_coefficient
 
-        assert release_filter_order > 0
-        assert isinstance(release_filter_order, int)
+        _check(release_filter_order > 0, '"release_filter_order" must be greater than 0')
+        _check(isinstance(release_filter_order, int), '"release_filter_order" must be an integer')
         self.release_filter_order = release_filter_order
 
         self.release_filter_coefficient = release_filter_coefficient
@@ -84,73 +93,82 @@ class Config:
         if limiter is None:
             limiter = LimiterConfig()
 
-        assert internal_sample_rate > 0
-        assert isinstance(internal_sample_rate, int)
+        _check(internal_sample_rate > 0, '"internal_sample_rate" must be greater than 0')
+        _check(isinstance(internal_sample_rate, int), '"internal_sample_rate" must be an integer')
         if internal_sample_rate != 44100:
             debug(
                 "Using an internal sample rate other than 44100 has not been tested properly! Use it at your own risk!"
             )
         self.internal_sample_rate = internal_sample_rate
 
-        assert max_length > 0
-        assert max_length > fft_size / internal_sample_rate
+        _check(max_length > 0, '"max_length" must be greater than 0')
+        _check(
+            max_length > fft_size / internal_sample_rate,
+            '"max_length" must be greater than "fft_size" / "internal_sample_rate"',
+        )
         self.max_length = max_length
 
-        assert threshold > min_value
-        assert threshold < 1
+        _check(threshold > min_value, '"threshold" must be greater than "min_value"')
+        _check(threshold < 1, '"threshold" must be less than 1')
         self.threshold = threshold
 
-        assert min_value > 0
-        assert min_value < 0.1
+        _check(min_value > 0, '"min_value" must be greater than 0')
+        _check(min_value < 0.1, '"min_value" must be less than 0.1')
         self.min_value = min_value
 
-        assert max_piece_size > 0
-        assert max_piece_size > fft_size / internal_sample_rate
-        assert max_piece_size < max_length
+        _check(max_piece_size > 0, '"max_piece_size" must be greater than 0')
+        _check(
+            max_piece_size > fft_size / internal_sample_rate,
+            '"max_piece_size" must be greater than "fft_size" / "internal_sample_rate"',
+        )
+        _check(max_piece_size < max_length, '"max_piece_size" must be less than "max_length"')
         self.max_piece_size = max_piece_size * internal_sample_rate
 
-        assert fft_size > 1
-        assert math.log2(fft_size) % 1 == 0
+        _check(fft_size > 1, '"fft_size" must be greater than 1')
+        _check(math.log2(fft_size) % 1 == 0, '"fft_size" must be a power of two')
         self.fft_size = fft_size
 
-        assert lin_log_oversampling > 0
-        assert isinstance(lin_log_oversampling, int)
+        _check(lin_log_oversampling > 0, '"lin_log_oversampling" must be greater than 0')
+        _check(isinstance(lin_log_oversampling, int), '"lin_log_oversampling" must be an integer')
         self.lin_log_oversampling = lin_log_oversampling
 
-        assert rms_correction_steps >= 0
-        assert isinstance(rms_correction_steps, int)
+        _check(rms_correction_steps >= 0, '"rms_correction_steps" must be greater than or equal to 0')
+        _check(isinstance(rms_correction_steps, int), '"rms_correction_steps" must be an integer')
         self.rms_correction_steps = rms_correction_steps
 
-        assert clipping_samples_threshold >= 0
-        assert limited_samples_threshold > 0
-        assert limited_samples_threshold > clipping_samples_threshold
-        assert isinstance(clipping_samples_threshold, int)
-        assert isinstance(limited_samples_threshold, int)
+        _check(clipping_samples_threshold >= 0, '"clipping_samples_threshold" must be greater than or equal to 0')
+        _check(limited_samples_threshold > 0, '"limited_samples_threshold" must be greater than 0')
+        _check(
+            limited_samples_threshold > clipping_samples_threshold,
+            '"limited_samples_threshold" must be greater than "clipping_samples_threshold"',
+        )
+        _check(isinstance(clipping_samples_threshold, int), '"clipping_samples_threshold" must be an integer')
+        _check(isinstance(limited_samples_threshold, int), '"limited_samples_threshold" must be an integer')
         self.clipping_samples_threshold = clipping_samples_threshold
         self.limited_samples_threshold = limited_samples_threshold
 
-        assert isinstance(allow_equality, bool)
+        _check(isinstance(allow_equality, bool), '"allow_equality" must be a bool')
         self.allow_equality = allow_equality
 
-        assert lowess_frac > 0
-        assert lowess_it >= 0
-        assert lowess_delta >= 0
-        assert isinstance(lowess_it, int)
+        _check(lowess_frac > 0, '"lowess_frac" must be greater than 0')
+        _check(lowess_it >= 0, '"lowess_it" must be greater than or equal to 0')
+        _check(lowess_delta >= 0, '"lowess_delta" must be greater than or equal to 0')
+        _check(isinstance(lowess_it, int), '"lowess_it" must be an integer')
         self.lowess_frac = lowess_frac
         self.lowess_it = lowess_it
         self.lowess_delta = lowess_delta
 
-        assert preview_size > 5
-        assert preview_analysis_step > 1
-        assert preview_fade_size > 0
-        assert preview_fade_coefficient >= 2
+        _check(preview_size > 5, '"preview_size" must be greater than 5')
+        _check(preview_analysis_step > 1, '"preview_analysis_step" must be greater than 1')
+        _check(preview_fade_size > 0, '"preview_fade_size" must be greater than 0')
+        _check(preview_fade_coefficient >= 2, '"preview_fade_coefficient" must be greater than or equal to 2')
         self.preview_size = round(preview_size * internal_sample_rate)
         self.preview_analysis_step = round(preview_analysis_step * internal_sample_rate)
         self.preview_fade_size = round(preview_fade_size * internal_sample_rate)
         self.preview_fade_coefficient = preview_fade_coefficient
 
-        assert temp_folder is None or isinstance(temp_folder, str)
+        _check(temp_folder is None or isinstance(temp_folder, str), '"temp_folder" must be None or a string')
         self.temp_folder = temp_folder
 
-        assert isinstance(limiter, LimiterConfig)
+        _check(isinstance(limiter, LimiterConfig), '"limiter" must be a LimiterConfig')
         self.limiter = limiter

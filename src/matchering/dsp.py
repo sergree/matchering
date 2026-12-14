@@ -17,7 +17,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import numpy as np
-import statsmodels.api as sm
 
 
 def size(array: np.ndarray) -> int:
@@ -95,7 +94,10 @@ def normalize(array: np.ndarray, threshold: float, epsilon: float, normalize_cli
 
 
 def smooth_lowess(array: np.ndarray, frac: float, it: int, delta: float) -> np.ndarray:
-    return sm.nonparametric.lowess(array, np.linspace(0, 1, len(array)), frac=frac, it=it, delta=delta)[:, 1]
+    # statsmodels takes seconds to import and is needed only here
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+
+    return lowess(array, np.linspace(0, 1, len(array)), frac=frac, it=it, delta=delta)[:, 1]
 
 
 def clip(array: np.ndarray, to: float = 1) -> np.ndarray:
