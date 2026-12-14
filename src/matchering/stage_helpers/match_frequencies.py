@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -18,13 +16,14 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-import numpy as np
 from time import time
-from scipy import signal, interpolate
 
-from ..log import debug
-from .. import Config
+import numpy as np
+from scipy import interpolate, signal
+
+from ..defaults import Config
 from ..dsp import ms_to_lr, smooth_lowess
+from ..log import debug
 
 
 def __average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:

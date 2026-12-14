@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -19,6 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import math
+
 from .log import debug
 
 
@@ -79,9 +78,12 @@ class Config:
         preview_analysis_step: float = 5,
         preview_fade_size: float = 1,
         preview_fade_coefficient: float = 8,
-        temp_folder: str = None,
-        limiter: LimiterConfig = LimiterConfig(),
+        temp_folder: str | None = None,
+        limiter: LimiterConfig | None = None,
     ):
+        if limiter is None:
+            limiter = LimiterConfig()
+
         assert internal_sample_rate > 0
         assert isinstance(internal_sample_rate, int)
         if internal_sample_rate != 44100:

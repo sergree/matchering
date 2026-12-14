@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -23,11 +21,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import importlib
 import json
 import re
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-
-import tomllib
 
 # Every case asks for all of these: name, subtype, use_limiter, normalize
 RESULTS = (

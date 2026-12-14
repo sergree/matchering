@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -18,14 +16,15 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-import numpy as np
 import math
+
+import numpy as np
 from scipy import signal
 from scipy.ndimage.filters import maximum_filter1d
 
-from .. import Config
+from ..defaults import Config
+from ..dsp import flip, max_mix, rectify
 from ..log import debug
-from ..dsp import rectify, flip, max_mix
 from ..utils import make_odd, ms_to_samples
 
 

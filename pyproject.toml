@@ -57,3 +57,29 @@ Funding = "https://t.me/tribute/app?startapp=de85"
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = [".", "src", "tools/regress", "tools/measure"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "C4", "UP", "SIM", "TC", "RUF",
+    "FURB", "PIE", "PGH", "PERF", "FLY", "FA", "ICN", "YTT",
+    # "D",  # Enable when the public API docstrings are in place.
+]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

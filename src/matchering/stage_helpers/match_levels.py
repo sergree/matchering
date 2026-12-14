@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -20,10 +18,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 
+from ..defaults import Config
+from ..dsp import amplify, batch_rms, lr_to_ms, normalize, rms, size, unfold
 from ..log import debug
-from .. import Config
 from ..utils import to_db
-from ..dsp import lr_to_ms, size, unfold, batch_rms, rms, amplify, normalize
 
 
 def normalize_reference(reference: np.ndarray, config: Config) -> (np.ndarray, float):
@@ -127,9 +125,7 @@ def analyze_levels(
     mid, side = lr_to_ms(array)
     del array
 
-    array_size, divisions, piece_size = __calculate_piece_sizes(
-        mid, config.max_piece_size, name, config.internal_sample_rate
-    )
+    _, divisions, piece_size = __calculate_piece_sizes(mid, config.max_piece_size, name, config.internal_sample_rate)
 
     unfolded_mid, rmses, average_rms = get_average_rms(mid, piece_size, divisions, name)
     unfolded_side = unfold(side, piece_size, divisions)

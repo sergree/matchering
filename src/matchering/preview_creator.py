@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -20,9 +18,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 
-from .log import Code, info, debug, debug_line
-from .dsp import size, strided_app_2d, batch_rms_2d, fade, clip
-from . import Config, Result
+from .defaults import Config
+from .dsp import batch_rms_2d, clip, fade, size, strided_app_2d
+from .log import Code, debug, debug_line, info
+from .results import Result
 from .saver import save
 from .utils import time_str
 

@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -146,12 +144,12 @@ def main() -> int:
         "Heaviest stage (commit, GB) | Limiter needed |",
         "|---|---|---|---:|---:|---:|---|---|",
     ]
-    for row in rows:
-        lines.append(
-            f"| {row['case']} | {'yes' if row['preview'] else 'no'} | {'yes' if row.get('ffmpeg') else 'no'} | "
-            f"{row['wall_s']} | {row['peak_rss_gb']} | {row['peak_commit_gb']} | "
-            f"{heaviest(row['stages'])} | {row['limiter']} |"
-        )
+    lines.extend(
+        f"| {row['case']} | {'yes' if row['preview'] else 'no'} | {'yes' if row.get('ffmpeg') else 'no'} | "
+        f"{row['wall_s']} | {row['peak_rss_gb']} | {row['peak_commit_gb']} | "
+        f"{heaviest(row['stages'])} | {row['limiter']} |"
+        for row in rows
+    )
     lines += ["", "## Stages of the longest case", ""]
     longest = max(rows, key=lambda row: row["wall_s"])
     lines += [
