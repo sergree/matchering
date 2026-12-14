@@ -24,7 +24,7 @@ from ..log import debug
 from ..utils import to_db
 
 
-def normalize_reference(reference: np.ndarray, config: Config) -> (np.ndarray, float):
+def normalize_reference(reference: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
     debug("Normalizing the REFERENCE...")
 
     reference, final_amplitude_coefficient = normalize(
@@ -42,7 +42,9 @@ def normalize_reference(reference: np.ndarray, config: Config) -> (np.ndarray, f
     return reference, final_amplitude_coefficient
 
 
-def __calculate_piece_sizes(array: np.ndarray, max_piece_size: int, name: str, sample_rate: int) -> (int, int, int):
+def __calculate_piece_sizes(
+    array: np.ndarray, max_piece_size: float, name: str, sample_rate: int
+) -> tuple[int, int, int]:
     array_size = size(array)
     divisions = int(array_size / max_piece_size) + 1
     debug(f"The {name} will be didived into {divisions} pieces")
@@ -53,7 +55,7 @@ def __calculate_piece_sizes(array: np.ndarray, max_piece_size: int, name: str, s
     return array_size, divisions, piece_size
 
 
-def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> (np.ndarray, float):
+def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> tuple[tuple[np.ndarray, ...], float]:
     loudest_piece_idxs = np.where(rmses >= average_rms)
 
     loudest_rmses = rmses[loudest_piece_idxs]
@@ -69,7 +71,7 @@ def __extract_loudest_pieces(
     unfolded_mid: np.ndarray,
     unfolded_side: np.ndarray,
     name: str,
-) -> (np.ndarray, np.ndarray, float):
+) -> tuple[np.ndarray, np.ndarray, float]:
     debug(
         f"Extracting the loudest pieces of the {name} audio "
         f"with the RMS value more than average {to_db(average_rms)}..."
@@ -82,7 +84,9 @@ def __extract_loudest_pieces(
     return mid_loudest_pieces, side_loudest_pieces, match_rms
 
 
-def get_average_rms(array: np.ndarray, piece_size: int, divisions: int, name: str) -> (np.ndarray, np.ndarray, float):
+def get_average_rms(
+    array: np.ndarray, piece_size: int, divisions: int, name: str
+) -> tuple[np.ndarray, np.ndarray, float]:
     name = name.upper()
     unfolded_array = unfold(array, piece_size, divisions)
 
@@ -106,7 +110,7 @@ def get_rms_c_and_amplify_pair(
     reference_match_rms: float,
     epsilon: float,
     name: str,
-) -> (float, np.ndarray, np.ndarray):
+) -> tuple[float, np.ndarray, np.ndarray]:
     name = name.upper()
     rms_coefficient = __calculate_rms_coefficient(array_main_match_rms, reference_match_rms, epsilon)
 
@@ -119,7 +123,7 @@ def get_rms_c_and_amplify_pair(
 
 def analyze_levels(
     array: np.ndarray, name: str, config: Config
-) -> (np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float, float):
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, int, int]:
     name = name.upper()
     debug(f"Calculating mid and side channels of the {name}...")
     mid, side = lr_to_ms(array)

@@ -330,13 +330,15 @@ def compare_case(
         guarded(
             report, name, lambda name=name: check_array(name, old / name, new / name, samplerate, tolerance, report)
         )
-    if logs[0] is not None and logs[1] is not None:
+    log_old, log_new = logs
+    if log_old is not None and log_new is not None:
         if tolerance:
-            logs = [[line for line in side if CODED_LINE.match(line)] for side in logs]
-        if logs[0] != logs[1]:
-            pair = next(((a, b) for a, b in zip(*logs, strict=False) if a != b), (None, None))
+            log_old = [line for line in log_old if CODED_LINE.match(line)]
+            log_new = [line for line in log_new if CODED_LINE.match(line)]
+        if log_old != log_new:
+            pair = next(((a, b) for a, b in zip(log_old, log_new, strict=False) if a != b), (None, None))
             report.fail(
-                f"the log differs: {len(logs[0])} lines became {len(logs[1])}"
+                f"the log differs: {len(log_old)} lines became {len(log_new)}"
                 if pair[0] is None
                 else f"the log differs: {redact(pair[0])!r} became {redact(pair[1])!r}"
             )

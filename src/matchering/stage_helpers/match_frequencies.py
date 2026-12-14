@@ -95,7 +95,7 @@ def convolve(
     mid_fir: np.ndarray,
     target_side: np.ndarray,
     side_fir: np.ndarray,
-) -> (np.ndarray, np.ndarray):
+) -> tuple[np.ndarray, np.ndarray]:
     debug("Convolving the TARGET audio with calculated FIRs...")
     timer = time()
     result_mid = signal.fftconvolve(target_mid, mid_fir, "same")

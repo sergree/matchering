@@ -25,6 +25,8 @@ import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
+from unittest.mock import patch
 
 # Every case asks for all of these: name, subtype, use_limiter, normalize
 RESULTS = (
@@ -41,7 +43,13 @@ OUTPUT_FORMATS = {name: ("WAV", subtype) for name, subtype, _, _ in RESULTS} | d
 )
 OUTPUT_SAMPLERATE = 44100
 OUTPUT_CHANNELS = 2
-NATIVE = {"PCM_16": "int16", "PCM_24": "int32", "PCM_32": "int32", "FLOAT": "float32", "DOUBLE": "float64"}
+NATIVE: dict[str, Literal["int16", "int32", "float32", "float64"]] = {
+    "PCM_16": "int16",
+    "PCM_24": "int32",
+    "PCM_32": "int32",
+    "FLOAT": "float32",
+    "DOUBLE": "float64",
+}
 AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".aif", ".aiff", ".ogg", ".oga", ".opus"}
 # Lines of the library's debug log that count what happened
 FIR_LINE = "FIR for the matching EQ"
@@ -207,8 +215,9 @@ def force_ffmpeg() -> Callable[[], None]:
             raise RuntimeError("Error unknown format (forced by the regression stand)")
         return read(file, *args, **kwargs)
 
-    loader.sf.read = read_without_mp3
-    return lambda: setattr(loader.sf, "read", read)
+    patcher = patch.object(loader.sf, "read", read_without_mp3)
+    patcher.start()
+    return patcher.stop
 
 
 def read_json(path: Path) -> dict | None:

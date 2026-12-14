@@ -16,6 +16,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from .defaults import Config
@@ -36,7 +38,7 @@ from .utils import to_db
 
 def __match_levels(
     target: np.ndarray, references: list, reference_weights: list, config: Config
-) -> (
+) -> tuple[
     np.ndarray,
     np.ndarray,
     float,
@@ -44,10 +46,10 @@ def __match_levels(
     np.ndarray,
     list,
     list,
+    int,
+    int,
     float,
-    float,
-    float,
-):
+]:
     debug_line()
     info(Code.INFO_MATCHING_LEVELS)
 
@@ -137,7 +139,7 @@ def __match_frequencies(
     reference_side_loudest_pieces_list: list,
     reference_weights: list,
     config: Config,
-) -> (np.ndarray, np.ndarray):
+) -> tuple[np.ndarray, np.ndarray]:
     debug_line()
     info(Code.INFO_MATCHING_FREQS)
 
@@ -200,7 +202,7 @@ def __finalize(
     need_no_limiter: bool,
     need_no_limiter_normalized: bool,
     config: Config,
-) -> (np.ndarray, np.ndarray, np.ndarray):
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     debug_line()
     info(Code.INFO_FINALIZING)
 
@@ -221,9 +223,7 @@ def __finalize(
         result = limit(result_no_limiter, config)
         result = amplify(result, final_amplitude_coefficient)
 
-    result_no_limiter = result_no_limiter if need_no_limiter else None
-
-    return result, result_no_limiter, result_no_limiter_normalized
+    return result, result_no_limiter if need_no_limiter else None, result_no_limiter_normalized
 
 
 def main(
@@ -233,9 +233,9 @@ def main(
     need_default: bool = True,
     need_no_limiter: bool = False,
     need_no_limiter_normalized: bool = False,
-    reference_weights_levels: list | None = None,
-    reference_weights_frequencies: list | None = None,
-) -> (np.ndarray, np.ndarray, np.ndarray):
+    reference_weights_levels: Sequence[float] | None = None,
+    reference_weights_frequencies: Sequence[float] | None = None,
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     # Handle single reference or list of references
     references = [reference] if isinstance(reference, np.ndarray) else reference
 
@@ -297,7 +297,7 @@ def main(
 
     del result_no_limiter_mid
 
-    result, result_no_limiter, result_no_limiter_normalized = __finalize(
+    result, no_limiter, no_limiter_normalized = __finalize(
         result_no_limiter,
         final_amplitude_coefficient,
         need_default,
@@ -306,4 +306,4 @@ def main(
         config,
     )
 
-    return result, result_no_limiter, result_no_limiter_normalized
+    return result, no_limiter, no_limiter_normalized

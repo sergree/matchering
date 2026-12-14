@@ -33,6 +33,7 @@ import tomllib
 import urllib.parse
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
@@ -54,7 +55,7 @@ from compare import Report, check_array, check_preview, compare, show, within_to
 from run_case import Spies
 
 HERE = Path(__file__).resolve().parent
-Mutation = Callable[[Path, Path], None]
+Mutation = Callable[[Path, Path], object]
 
 
 class Checker:
@@ -623,12 +624,14 @@ def hook_checks(checker: Checker) -> None:
     They are now taken from two functions of the library itself, so a new LOWESS or a new
     resampler inside those functions is still seen, with the same arrays on both sides."""
     import matchering as mg
+    import matchering.dsp as dsp
+    import matchering.stage_helpers.match_frequencies as match_frequencies
 
     spies = Spies()
     spies.install()
     try:
-        mg.stage_helpers.match_frequencies.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
-        mg.dsp.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
+        match_frequencies.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
+        dsp.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
         checker.expect("hooks: LOWESS is seen from every module of the library that calls it", len(spies.lowess) == 2)
         stereo = np.linspace(-0.5, 0.5, 4800)[:, None].repeat(2, axis=1)
         resampled, rate = mg.checker.check(stereo, 48000, mg.Config(), "target")
@@ -642,11 +645,11 @@ def hook_checks(checker: Checker) -> None:
             )
     finally:
         spies.restore()
-    smooth = mg.dsp.smooth_lowess
-    mg.stage_helpers.match_frequencies.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
+    smooth = dsp.smooth_lowess
+    match_frequencies.smooth_lowess(np.arange(8.0), 0.5, 0, 0.0)
     checker.expect(
         "hooks: everything is back in place afterwards",
-        mg.dsp.smooth_lowess is smooth and vars(mg.dsp).get("smooth_lowess") is smooth,
+        dsp.smooth_lowess is smooth and vars(dsp).get("smooth_lowess") is smooth,
     )
 
 
@@ -741,13 +744,9 @@ def cc0_checks(work: Path, checker: Checker) -> None:
             seen.append(dict(request.header_items()))
             raise OSError("offline")
 
-        real_urlopen = regress.urllib.request.urlopen
-        regress.urllib.request.urlopen = offline
-        try:
+        with patch.object(regress.urllib.request, "urlopen", offline):
             tracks(track.as_uri(), digest)
             tracks(track.as_uri(), digest, 'referer = "https://example.org/"\n')
-        finally:
-            regress.urllib.request.urlopen = real_urlopen
         checker.expect(
             "cc0: no referer unless the track asks for it",
             [headers.get("Referer") for headers in seen] == [None, "https://example.org/"],
@@ -767,22 +766,16 @@ def cc0_checks(work: Path, checker: Checker) -> None:
             def read(self):
                 raise http.client.IncompleteRead(b"half a track", 1000)
 
-        real_urlopen = regress.urllib.request.urlopen
-        regress.urllib.request.urlopen = lambda request, timeout: BrokenResponse()
-        try:
+        with patch.object(regress.urllib.request, "urlopen", lambda request, timeout: BrokenResponse()):
             cached.unlink(missing_ok=True)
             dropped = tracks(track.as_uri(), digest)
-        finally:
-            regress.urllib.request.urlopen = real_urlopen
         checker.expect(
             "cc0: a download that drops halfway only turns CC0 off",
             dropped == (False, "cannot download cc0_01 (IncompleteRead)"),
             str(dropped),
         )
         checker.expect("cc0: nothing half downloaded is kept", not cached.exists())
-        real_prepare = regress.prepare_cc0
-        regress.prepare_cc0 = lambda audio: (False, "cannot download cc0_01 (IncompleteRead)")
-        try:
+        with patch.object(regress, "prepare_cc0", lambda audio: (False, "cannot download cc0_01 (IncompleteRead)")):
             optional = regress.use_cc0(audio, wanted=True, required=False)
             try:
                 regress.use_cc0(audio, wanted=True, required=True)
@@ -791,8 +784,6 @@ def cc0_checks(work: Path, checker: Checker) -> None:
                 refused = True
             checker.expect("cc0: with --cc0 a failed download lets the stand go on", optional[0] is False)
             checker.expect("cc0: with --require-cc0 a failed download stops the stand", refused)
-        finally:
-            regress.prepare_cc0 = real_prepare
         listing.write_text("# no tracks\n", encoding="utf-8")
         checker.expect(
             "cc0: an empty list switches CC0 off",

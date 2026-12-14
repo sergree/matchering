@@ -32,7 +32,7 @@ def __check_sample_rate(
     name: str,
     log_handler,
     log_code: Code,
-) -> (np.ndarray, int):
+) -> tuple[np.ndarray, int]:
     if sample_rate != required_sample_rate:
         debug(f"Resampling {name} audio from {sample_rate} Hz to {required_sample_rate} Hz...")
         array = resample(array, sample_rate, required_sample_rate, axis=0)
@@ -43,7 +43,7 @@ def __check_sample_rate(
 def __check_length(
     array: np.ndarray,
     sample_rate: int,
-    max_length: int,
+    max_length: float,
     min_length: int,
     name: str,
     error_code_max: Code,
@@ -81,7 +81,7 @@ def __check_clipping_limiting(
             warning(warning_code_limiting)
 
 
-def check(array: np.ndarray, sample_rate: int, config: Config, name: str) -> (np.ndarray, int):
+def check(array: np.ndarray, sample_rate: int, config: Config, name: str) -> tuple[np.ndarray, int]:
     name = name.upper()
 
     __check_length(

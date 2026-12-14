@@ -257,6 +257,7 @@ def run_side(
         encoding="utf-8",
         errors="replace",
     ) as process:
+        assert process.stdout is not None
         for line in process.stdout:
             line = line.rstrip()
             print(f"  {redact(line)}", flush=True)

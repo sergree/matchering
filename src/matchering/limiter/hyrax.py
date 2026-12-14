@@ -37,7 +37,7 @@ def __sliding_window_fast(array: np.ndarray, window_size: int, mode: str = "atta
     return maximum_filter1d(array, size=window_size)[:-half_window_size]
 
 
-def __process_attack(array: np.ndarray, config: Config) -> (np.ndarray, np.ndarray):
+def __process_attack(array: np.ndarray, config: Config) -> tuple[np.ndarray, np.ndarray]:
     attack = ms_to_samples(config.limiter.attack, config.internal_sample_rate)
 
     slided_input = __sliding_window_fast(array, attack, mode="attack")
