@@ -1,6 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
 .idea
 .DS_Store
-__pycache__
 desktop.ini
 
 *.wav
@@ -11,9 +21,6 @@ desktop.ini
 *.pkf
 *.mat
 *.mat5
-
-*.pyc
-mg_cli.py
 
 # audio of the regression stand, written by tools/regress/synthetic.py
 .regress-audio/
