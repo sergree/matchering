@@ -7,7 +7,10 @@ wheels/
 *.egg-info
 
 # Virtual environments
-.venv
+.venv*/
+
+# Ruff
+.ruff_cache/
 
 .idea
 .DS_Store

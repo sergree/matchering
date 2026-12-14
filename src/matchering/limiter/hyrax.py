@@ -20,7 +20,7 @@ import math
 
 import numpy as np
 from scipy import signal
-from scipy.ndimage.filters import maximum_filter1d
+from scipy.ndimage import maximum_filter1d
 
 from ..defaults import Config
 from ..dsp import flip, max_mix, rectify

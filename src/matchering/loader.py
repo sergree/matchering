@@ -52,6 +52,9 @@ def __load_with_ffmpeg(
     sound, sample_rate = None, None
     debug(f"Trying to load '{file}' with ffmpeg...")
     temp_file = os.path.join(temp_folder, random_file(prefix="temp"))
+    # The temp folder may not exist yet
+    if temp_folder:
+        os.makedirs(temp_folder, exist_ok=True)
     with open(os.devnull, "w") as devnull:
         try:
             subprocess.check_call(["ffmpeg", "-i", file, temp_file], stdout=devnull, stderr=devnull)

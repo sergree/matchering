@@ -13,8 +13,9 @@ import importlib.metadata
 
 from .checker import check
 from .core import process
-from .defaults import Config
+from .defaults import Config, ConfigError, LimiterConfig
 from .loader import load
+from .log import Code, ModuleError
 from .log.handlers import set_handlers as log
 from .results import Result, pcm16, pcm24
 
