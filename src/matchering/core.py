@@ -18,6 +18,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import math
 import os
+from collections.abc import Sequence
+from typing import TypeAlias, TypeVar
 
 from .checker import check, check_equality
 from .defaults import Config
@@ -30,17 +32,21 @@ from .saver import save
 from .stages import main
 from .utils import get_temp_folder
 
+_FilePath: TypeAlias = str | os.PathLike[str]
+_PathT = TypeVar("_PathT", bound=_FilePath)
+_Weights: TypeAlias = list[float] | list[int] | tuple[float, ...]
+
 
 def process(
-    target: str,
-    reference,
-    results: list,
+    target: _FilePath,
+    reference: _FilePath | list[_PathT],
+    results: Sequence[Result],
     config: Config | None = None,
-    preview_target: Result = None,
-    preview_result: Result = None,
-    reference_weights_levels=None,
-    reference_weights_frequencies=None,
-):
+    preview_target: Result | None = None,
+    preview_result: Result | None = None,
+    reference_weights_levels: _Weights | None = None,
+    reference_weights_frequencies: _Weights | None = None,
+) -> None:
     if config is None:
         config = Config()
 
@@ -77,9 +83,9 @@ def process(
     temp_folder = config.temp_folder or get_temp_folder(results)
 
     # Load the target
-    target, target_sample_rate = load(target, "target", temp_folder)
+    loaded_target, target_sample_rate = load(target, "target", temp_folder)
     # Analyze the target
-    target, target_sample_rate = check(target, target_sample_rate, config, "target")
+    loaded_target, target_sample_rate = check(loaded_target, target_sample_rate, config, "target")
 
     # Load all references
     loaded_references = []
@@ -94,15 +100,15 @@ def process(
 
     # Analyze the target and the references together
     if not config.allow_equality:
-        for reference in loaded_references:
-            check_equality(target, reference)
+        for loaded_reference in loaded_references:
+            check_equality(loaded_target, loaded_reference)
 
     # Validation of the most important conditions
     if (
         not (target_sample_rate == reference_sample_rate == config.internal_sample_rate)
-        or not (channel_count(target) == 2)
+        or not (channel_count(loaded_target) == 2)
         or not all(channel_count(ref) == 2 for ref in loaded_references)
-        or not (size(target) > config.fft_size)
+        or not (size(loaded_target) > config.fft_size)
         or not all(size(ref) > config.fft_size for ref in loaded_references)
     ):
         raise ModuleError(Code.ERROR_VALIDATION)
@@ -115,7 +121,7 @@ def process(
 
     # Process
     result, result_no_limiter, result_no_limiter_normalized = main(
-        target,
+        loaded_target,
         loaded_references,
         config,
         reference_weights_levels=reference_weights_levels,
@@ -127,7 +133,7 @@ def process(
 
     del loaded_references
     if not (preview_target or preview_result):
-        del target
+        del loaded_target
 
     debug_line()
     info(Code.INFO_EXPORTING)
@@ -138,6 +144,7 @@ def process(
             correct_result = result
         else:
             correct_result = result_no_limiter_normalized if required_result.normalize else result_no_limiter
+        assert correct_result is not None
         save(
             required_result.file,
             correct_result,
@@ -148,7 +155,7 @@ def process(
     # Creating a preview (if needed)
     if preview_target or preview_result:
         result = next(item for item in [result, result_no_limiter, result_no_limiter_normalized] if item is not None)
-        create_preview(target, result, config, preview_target, preview_result)
+        create_preview(loaded_target, result, config, preview_target, preview_result)
 
     debug_line()
     info(Code.INFO_COMPLETED)

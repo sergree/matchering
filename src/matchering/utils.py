@@ -20,10 +20,13 @@ import math
 import os
 import random
 import string
+from collections.abc import Sequence
 from datetime import timedelta
 
+from .results import Result
 
-def get_temp_folder(results: list) -> str:
+
+def get_temp_folder(results: Sequence[Result]) -> str:
     first_result_file = results[0].file
     return os.path.dirname(os.path.abspath(first_result_file))
 

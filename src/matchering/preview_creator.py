@@ -30,8 +30,8 @@ def create_preview(
     target: np.ndarray,
     result: np.ndarray,
     config: Config,
-    preview_target: Result,
-    preview_result: Result,
+    preview_target: Result | None,
+    preview_result: Result | None,
 ) -> None:
     debug_line()
     info(Code.INFO_MAKING_PREVIEWS)
@@ -66,6 +66,7 @@ def create_preview(
             config.preview_fade_size,
             size(result_piece) // config.preview_fade_coefficient,
         )
+        fade_size = int(fade_size)
         target_piece, result_piece = fade(target_piece, fade_size), fade(result_piece, fade_size)
 
     if preview_target:

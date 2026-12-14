@@ -91,6 +91,7 @@ class Spies:
         original = vars(matchering.checker).get(RESAMPLER)
 
         def resample(array, sample_rate, required, *args, **kwargs):
+            assert original is not None
             result = original(array, sample_rate, required, *args, **kwargs)
             if sample_rate != required:
                 self.resampled.append(np.array(result[0], dtype=np.float64, copy=True))
@@ -146,12 +147,12 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
         for name, subtype, use_limiter, normalize in RESULTS
     ]
     reference = [str(audio / name) for name in case.references]
-    keywords = {"target": str(audio / case.target), "results": results}
-    keywords["reference"] = reference[0] if len(reference) == 1 else reference
     started = time.perf_counter()
     try:
         mg.process(
-            **keywords,
+            target=str(audio / case.target),
+            reference=reference[0] if len(reference) == 1 else reference,
+            results=results,
             preview_target=mg.Result(str(out / PREVIEWS[0]), "MPEG_LAYER_III"),
             preview_result=mg.Result(str(out / PREVIEWS[1]), "MPEG_LAYER_III"),
         )

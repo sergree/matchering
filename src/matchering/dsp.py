@@ -44,13 +44,13 @@ def mono_to_stereo(array: np.ndarray) -> np.ndarray:
     return np.repeat(array, repeats=2, axis=1)
 
 
-def count_max_peaks(array: np.ndarray) -> (float, int):
+def count_max_peaks(array: np.ndarray) -> tuple[float, np.intp]:
     max_value = np.abs(array).max()
     max_count = np.count_nonzero(np.logical_or(np.isclose(array, max_value), np.isclose(array, -max_value)))
     return max_value, max_count
 
 
-def lr_to_ms(array: np.ndarray) -> (np.ndarray, np.ndarray):
+def lr_to_ms(array: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     array = np.copy(array)
     array[:, 0] += array[:, 1]
     array[:, 0] *= 0.5
@@ -86,7 +86,7 @@ def amplify(array: np.ndarray, gain: float) -> np.ndarray:
     return array * gain
 
 
-def normalize(array: np.ndarray, threshold: float, epsilon: float, normalize_clipped: bool) -> (np.ndarray, float):
+def normalize(array: np.ndarray, threshold: float, epsilon: float, normalize_clipped: bool) -> tuple[np.ndarray, float]:
     coefficient = 1.0
     max_value = np.abs(array).max()
     if max_value < threshold or normalize_clipped:
@@ -113,7 +113,7 @@ def rectify(array: np.ndarray, threshold: float) -> np.ndarray:
     return rectified
 
 
-def max_mix(*args) -> np.ndarray:
+def max_mix(*args: np.ndarray) -> np.ndarray:
     return np.maximum.reduce(args)
 
 

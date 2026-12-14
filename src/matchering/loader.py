@@ -26,7 +26,7 @@ from .log import Code, ModuleError, debug, info, warning
 from .utils import random_file
 
 
-def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
+def load(file: str | os.PathLike[str], file_type: str, temp_folder: str) -> tuple[np.ndarray, int]:
     file_type = file_type.upper()
     sound, sample_rate = None, None
     debug(f"Loading the {file_type} file: '{file}'...")
@@ -46,7 +46,9 @@ def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
     return sound, sample_rate
 
 
-def __load_with_ffmpeg(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
+def __load_with_ffmpeg(
+    file: str | os.PathLike[str], file_type: str, temp_folder: str
+) -> tuple[np.ndarray | None, int | None]:
     sound, sample_rate = None, None
     debug(f"Trying to load '{file}' with ffmpeg...")
     temp_file = os.path.join(temp_folder, random_file(prefix="temp"))

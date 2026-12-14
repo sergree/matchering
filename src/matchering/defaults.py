@@ -110,7 +110,7 @@ class Config:
         self.max_piece_size = max_piece_size * internal_sample_rate
 
         assert fft_size > 1
-        assert math.log2(fft_size).is_integer()
+        assert math.log2(fft_size) % 1 == 0
         self.fft_size = fft_size
 
         assert lin_log_oversampling > 0
@@ -144,9 +144,9 @@ class Config:
         assert preview_analysis_step > 1
         assert preview_fade_size > 0
         assert preview_fade_coefficient >= 2
-        self.preview_size = preview_size * internal_sample_rate
-        self.preview_analysis_step = preview_analysis_step * internal_sample_rate
-        self.preview_fade_size = preview_fade_size * internal_sample_rate
+        self.preview_size = round(preview_size * internal_sample_rate)
+        self.preview_analysis_step = round(preview_analysis_step * internal_sample_rate)
+        self.preview_fade_size = round(preview_fade_size * internal_sample_rate)
         self.preview_fade_coefficient = preview_fade_coefficient
 
         assert temp_folder is None or isinstance(temp_folder, str)

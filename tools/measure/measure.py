@@ -90,15 +90,17 @@ def main() -> int:
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
     results = [mg.pcm16(str(args.out / "result.wav"))]
-    keywords = {}
-    if args.preview:
-        keywords = {
-            "preview_target": mg.pcm16(str(args.out / "preview_target.flac")),
-            "preview_result": mg.pcm16(str(args.out / "preview_result.flac")),
-        }
+    preview_target = mg.pcm16(str(args.out / "preview_target.flac")) if args.preview else None
+    preview_result = mg.pcm16(str(args.out / "preview_result.flac")) if args.preview else None
     error = None
     try:
-        mg.process(target=str(args.target), reference=str(args.reference), results=results, **keywords)
+        mg.process(
+            target=str(args.target),
+            reference=str(args.reference),
+            results=results,
+            preview_target=preview_target,
+            preview_result=preview_result,
+        )
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
     finally:

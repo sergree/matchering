@@ -60,7 +60,9 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "psutil>=7.2.2",
     "ruff>=0.17.7",
+    "ty>=1.4.0",
 ]
 
 [tool.ruff]
@@ -83,3 +85,7 @@ ignore = ["E501"]
 quote-style = "double"
 indent-style = "space"
 line-ending = "auto"
+
+[tool.ty.environment]
+root = [".", "src", "tools/regress", "tools/measure"]
+python-version = "3.12"
