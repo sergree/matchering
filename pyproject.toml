@@ -1,0 +1,59 @@
+[project]
+name = "matchering"
+version = "2.1.0.dev0"
+description = "Audio Matching and Mastering Python Library"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Sergey Grishakov", email = "sergree@vk.com" },
+    { name = "Chin-Yun Yu", email = "chin-yun.yu@qmul.ac.uk" },
+    { name = "Igor Isaev", email = "igorisaev@icloud.com" },
+    { name = "Elizaveta Grishakova", email = "djsora7771@gmail.com" },
+    { name = "Artem Ponomarenko", email = "beigbeider@gmail.com" },
+    { name = "Maria Grishakova", email = "kokoronomichi@vk.com" },
+    { name = "Alexander Drobin", email = "alex@somniateam.com" },
+]
+maintainers = [
+    { name = "Sergey Grishakov", email = "sergree@vk.com" },
+]
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Other Audience",
+    "Natural Language :: English",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "numpy>=1.23.4",
+    "scipy>=1.9.2",
+    "soundfile>=0.11.0",
+    "resampy>=0.4.2",
+    "statsmodels>=0.13.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/sergree/matchering"
+Documentation = "https://sergree.github.io/matchering/docs/"
+Changelog = "https://github.com/sergree/matchering/blob/master/CHANGELOG.md"
+"Issue Tracker" = "https://github.com/sergree/matchering/issues"
+Funding = "https://t.me/tribute/app?startapp=de85"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
