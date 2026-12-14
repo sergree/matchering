@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import os
 import subprocess
+from typing import BinaryIO, TypeAlias
 
 import numpy as np
 import soundfile as sf
@@ -25,17 +26,35 @@ import soundfile as sf
 from .log import Code, ModuleError, debug, info, warning
 from .utils import random_file
 
+# A bytes value is a file name, audio in memory goes through a file object
+_FileInput: TypeAlias = str | os.PathLike[str] | bytes | BinaryIO
 
-def load(file: str | os.PathLike[str], file_type: str, temp_folder: str) -> tuple[np.ndarray, int]:
+
+def _decode_path(file: bytes) -> str | bytes:
+    if os.name != "nt":
+        return file
+    try:
+        return os.fsdecode(file)
+    except UnicodeDecodeError:
+        # Legacy bytes paths use the active Windows code page.
+        return file.decode("mbcs")
+
+
+def load(file: _FileInput, file_type: str, temp_folder: str) -> tuple[np.ndarray, int]:
     file_type = file_type.upper()
+    # soundfile opens a str path with the Unicode API, a UTF-8 bytes path fails on Windows
+    if isinstance(file, bytes):
+        file = _decode_path(file)
     sound, sample_rate = None, None
     debug(f"Loading the {file_type} file: '{file}'...")
     try:
-        sound, sample_rate = sf.read(file, always_2d=True)
+        # soundfile reads a bytes path too, its annotation does not list it
+        sound, sample_rate = sf.read(file, always_2d=True)  # ty: ignore[invalid-argument-type]
     except RuntimeError as e:
         debug(e)
         e = str(e)
-        if "unknown format" in e or "Format not recognised" in e:
+        # ffmpeg reads paths only, audio in memory that soundfile cannot read stays an error
+        if isinstance(file, (str, os.PathLike, bytes)) and ("unknown format" in e or "Format not recognised" in e):
             sound, sample_rate = __load_with_ffmpeg(file, file_type, temp_folder)
     if sound is None or sample_rate is None:
         if file_type == "TARGET":
@@ -47,7 +66,7 @@ def load(file: str | os.PathLike[str], file_type: str, temp_folder: str) -> tupl
 
 
 def __load_with_ffmpeg(
-    file: str | os.PathLike[str], file_type: str, temp_folder: str
+    file: str | os.PathLike[str] | bytes, file_type: str, temp_folder: str
 ) -> tuple[np.ndarray | None, int | None]:
     sound, sample_rate = None, None
     debug(f"Trying to load '{file}' with ffmpeg...")

@@ -9,6 +9,6 @@ Internal Matchering logging module that can be bound to any text stream.
 
 """
 
-from .codes import Code
-from .exceptions import ModuleError
+from .codes import Code as Code
+from .exceptions import ModuleError as ModuleError
 from .handlers import debug, debug_line, info, warning

@@ -22,7 +22,7 @@ import soundfile as sf
 
 
 class Result:
-    def __init__(self, file: str, subtype: str, use_limiter: bool = True, normalize: bool = True):
+    def __init__(self, file: str | os.PathLike[str], subtype: str, use_limiter: bool = True, normalize: bool = True):
         _, file_ext = os.path.splitext(file)
         file_ext = file_ext[1:].upper()
         if not file_ext:
@@ -41,9 +41,9 @@ class Result:
         self.normalize = normalize
 
 
-def pcm16(file: str) -> Result:
+def pcm16(file: str | os.PathLike[str]) -> Result:
     return Result(file, "PCM_16")
 
 
-def pcm24(file: str) -> Result:
+def pcm24(file: str | os.PathLike[str]) -> Result:
     return Result(file, "PCM_24")

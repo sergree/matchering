@@ -27,6 +27,7 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: 3 :: Only",
+    "Typing :: Typed",
     "Operating System :: OS Independent",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
@@ -61,6 +62,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "psutil>=7.2.2",
+    "pytest>=9.0",
     "ruff>=0.17.7",
     "ty>=1.4.0",
 ]
@@ -89,3 +91,11 @@ line-ending = "auto"
 [tool.ty.environment]
 root = [".", "src", "tools/regress", "tools/measure"]
 python-version = "3.12"
+
+[tool.pytest]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
+strict = true
+markers = [
+    "ffmpeg: needs the ffmpeg command in PATH",
+]

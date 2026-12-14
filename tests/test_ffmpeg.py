@@ -1,0 +1,105 @@
+"""
+Matchering - Audio Matching and Mastering Python Library
+Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+import matchering
+from matchering.log import Code, ModuleError
+
+SAMPLE_RATE = 44100
+TARGET_SAMPLES = 132300
+
+
+def encode_to_m4a(source: Path, destination: Path) -> None:
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(source), "-c:a", "aac", "-b:a", "192k", str(destination)],
+        check=True,
+    )
+
+
+def read_result(result: Path) -> np.ndarray:
+    data, sample_rate = sf.read(result, always_2d=True)
+    assert sample_rate == SAMPLE_RATE
+    assert data.shape[1] == 2
+    assert abs(data.shape[0] - TARGET_SAMPLES) < SAMPLE_RATE // 10
+    return data
+
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
+
+
+@pytest.mark.ffmpeg
+@needs_ffmpeg
+def test_m4a_target_and_a_result_folder_that_does_not_exist(audio, tmp_path, log) -> None:
+    target = tmp_path / "target.m4a"
+    encode_to_m4a(audio.target, target)
+    # libsndfile alone cannot read this file, so the way through ffmpeg is what gets checked here
+    with pytest.raises(RuntimeError):
+        sf.read(target)
+    result = tmp_path / "new folder" / "result.wav"
+    matchering.process(str(target), str(audio.reference), [matchering.pcm16(str(result))])
+    assert sorted(path.name for path in result.parent.iterdir()) == ["result.wav"]
+    assert 0.05 < np.abs(read_result(result)).max() <= 1.0
+    assert any("with ffmpeg" in str(item) for item in log.debug)
+    assert log.warning == [
+        "3004: Presumably the TARGET audio format is lossy. "
+        "It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)"
+    ]
+
+
+@pytest.mark.ffmpeg
+@needs_ffmpeg
+def test_m4a_reference_and_a_result_folder_that_does_not_exist(audio, tmp_path, log) -> None:
+    reference = tmp_path / "reference.m4a"
+    encode_to_m4a(audio.reference, reference)
+    with pytest.raises(RuntimeError):
+        sf.read(reference)
+    result = tmp_path / "new folder" / "result.wav"
+    matchering.process(str(audio.target), str(reference), [matchering.pcm16(str(result))])
+    assert sorted(path.name for path in result.parent.iterdir()) == ["result.wav"]
+    assert 0.05 < np.abs(read_result(result)).max() <= 1.0
+    assert any("with ffmpeg" in str(item) for item in log.debug)
+    assert "2203: Presumably the REFERENCE audio format is lossy" in log.info
+
+
+@pytest.mark.parametrize(
+    ("target", "reference", "code"),
+    [
+        pytest.param("broken", "reference", Code.ERROR_TARGET_LOADING, id="target"),
+        pytest.param("target", "broken", Code.ERROR_REFERENCE_LOADING, id="reference"),
+    ],
+)
+def test_missing_ffmpeg_is_reported(
+    audio, tmp_path, log, monkeypatch: pytest.MonkeyPatch, target: str, reference: str, code: Code
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert shutil.which("ffmpeg") is None
+    with pytest.raises(ModuleError) as caught:
+        matchering.process(
+            str(getattr(audio, target)),
+            str(getattr(audio, reference)),
+            [matchering.pcm16(str(tmp_path / "result.wav"))],
+        )
+    assert str(caught.value).startswith(f"{code.value}: ")
+    assert any("ffmpeg is not found in the system" in str(item) for item in log.debug)
