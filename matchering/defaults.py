@@ -86,8 +86,7 @@ class Config:
         assert isinstance(internal_sample_rate, int)
         if internal_sample_rate != 44100:
             debug(
-                "Using an internal sample rate other than 44100 has not been tested properly! "
-                "Use it at your own risk!"
+                "Using an internal sample rate other than 44100 has not been tested properly! Use it at your own risk!"
             )
         self.internal_sample_rate = internal_sample_rate
 

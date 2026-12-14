@@ -48,9 +48,7 @@ def mono_to_stereo(array: np.ndarray) -> np.ndarray:
 
 def count_max_peaks(array: np.ndarray) -> (float, int):
     max_value = np.abs(array).max()
-    max_count = np.count_nonzero(
-        np.logical_or(np.isclose(array, max_value), np.isclose(array, -max_value))
-    )
+    max_count = np.count_nonzero(np.logical_or(np.isclose(array, max_value), np.isclose(array, -max_value)))
     return max_value, max_count
 
 
@@ -90,9 +88,7 @@ def amplify(array: np.ndarray, gain: float) -> np.ndarray:
     return array * gain
 
 
-def normalize(
-    array: np.ndarray, threshold: float, epsilon: float, normalize_clipped: bool
-) -> (np.ndarray, float):
+def normalize(array: np.ndarray, threshold: float, epsilon: float, normalize_clipped: bool) -> (np.ndarray, float):
     coefficient = 1.0
     max_value = np.abs(array).max()
     if max_value < threshold or normalize_clipped:
@@ -101,9 +97,7 @@ def normalize(
 
 
 def smooth_lowess(array: np.ndarray, frac: float, it: int, delta: float) -> np.ndarray:
-    return sm.nonparametric.lowess(
-        array, np.linspace(0, 1, len(array)), frac=frac, it=it, delta=delta
-    )[:, 1]
+    return sm.nonparametric.lowess(array, np.linspace(0, 1, len(array)), frac=frac, it=it, delta=delta)[:, 1]
 
 
 def clip(array: np.ndarray, to: float = 1) -> np.ndarray:

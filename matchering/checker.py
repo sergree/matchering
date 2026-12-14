@@ -36,9 +36,7 @@ def __check_sample_rate(
     log_code: Code,
 ) -> (np.ndarray, int):
     if sample_rate != required_sample_rate:
-        debug(
-            f"Resampling {name} audio from {sample_rate} Hz to {required_sample_rate} Hz..."
-        )
+        debug(f"Resampling {name} audio from {sample_rate} Hz to {required_sample_rate} Hz...")
         array = resample(array, sample_rate, required_sample_rate, axis=0)
         log_handler(log_code)
     return array, required_sample_rate
@@ -61,9 +59,7 @@ def __check_length(
         raise ModuleError(error_code_min)
 
 
-def __check_channels(
-    array: np.ndarray, info_code_mono: Code, error_code_not_stereo: Code
-) -> np.ndarray:
+def __check_channels(array: np.ndarray, info_code_mono: Code, error_code_not_stereo: Code) -> np.ndarray:
     if is_mono(array):
         info(info_code_mono)
         array = mono_to_stereo(array)
@@ -87,9 +83,7 @@ def __check_clipping_limiting(
             warning(warning_code_limiting)
 
 
-def check(
-    array: np.ndarray, sample_rate: int, config: Config, name: str
-) -> (np.ndarray, int):
+def check(array: np.ndarray, sample_rate: int, config: Config, name: str) -> (np.ndarray, int):
     name = name.upper()
 
     __check_length(
@@ -98,12 +92,8 @@ def check(
         config.max_length * sample_rate,
         config.fft_size * sample_rate // config.internal_sample_rate,
         name,
-        Code.ERROR_TARGET_LENGTH_IS_EXCEEDED
-        if name == "TARGET"
-        else Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED,
-        Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL
-        if name == "TARGET"
-        else Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL,
+        Code.ERROR_TARGET_LENGTH_IS_EXCEEDED if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED,
+        Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL,
     )
 
     array = __check_channels(
@@ -120,9 +110,7 @@ def check(
         config.internal_sample_rate,
         name,
         warning if name == "TARGET" else info,
-        Code.WARNING_TARGET_IS_RESAMPLED
-        if name == "TARGET"
-        else Code.INFO_REFERENCE_IS_RESAMPLED,
+        Code.WARNING_TARGET_IS_RESAMPLED if name == "TARGET" else Code.INFO_REFERENCE_IS_RESAMPLED,
     )
 
     if name == "TARGET":

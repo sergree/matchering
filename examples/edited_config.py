@@ -24,7 +24,7 @@ mg.process(
         # Lower the preview length to 15 seconds from the default value of 30
         preview_size=15,
         # Allow matchering to accept the same files (useless in fact)
-        allow_equality=True
+        allow_equality=True,
         # Etc...
         # The remaining parameters will be filled with default values
         # Examine defaults.py to find other parameters

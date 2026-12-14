@@ -29,9 +29,7 @@ from ..dsp import rectify, flip, max_mix
 from ..utils import make_odd, ms_to_samples
 
 
-def __sliding_window_fast(
-    array: np.ndarray, window_size: int, mode: str = "attack"
-) -> np.ndarray:
+def __sliding_window_fast(array: np.ndarray, window_size: int, mode: str = "attack") -> np.ndarray:
     if mode == "attack":
         window_size = make_odd(window_size)
         return maximum_filter1d(array, size=(2 * window_size - 1))
@@ -86,9 +84,7 @@ def limit(array: np.ndarray, config: Config) -> np.ndarray:
 
     gain_hard_clip = flip(1.0 / rectified)
     debug("Modifying the gain envelope: attack stage...")
-    gain_attack, gain_hard_clip_slided = __process_attack(
-        np.copy(gain_hard_clip), config
-    )
+    gain_attack, gain_hard_clip_slided = __process_attack(np.copy(gain_hard_clip), config)
 
     debug("Modifying the gain envelope: hold / release stage...")
     gain_release = __process_release(np.copy(gain_hard_clip_slided), config)

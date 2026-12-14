@@ -39,12 +39,10 @@ def process(
     config: Config = Config(),
     preview_target: Result = None,
     preview_result: Result = None,
-    reference_weights_levels = None,
-    reference_weights_frequencies = None,
+    reference_weights_levels=None,
+    reference_weights_frequencies=None,
 ):
-    debug(
-        "Please give us a star to help the project: https://github.com/sergree/matchering"
-    )
+    debug("Please give us a star to help the project: https://github.com/sergree/matchering")
     debug_line()
     info(Code.INFO_LOADING)
 
@@ -122,9 +120,7 @@ def process(
         reference_weights_frequencies=reference_weights_frequencies,
         need_default=any(rr.use_limiter for rr in results),
         need_no_limiter=any(not rr.use_limiter and not rr.normalize for rr in results),
-        need_no_limiter_normalized=any(
-            not rr.use_limiter and rr.normalize for rr in results
-        ),
+        need_no_limiter_normalized=any(not rr.use_limiter and rr.normalize for rr in results),
     )
 
     del loaded_references
@@ -152,11 +148,7 @@ def process(
 
     # Creating a preview (if needed)
     if preview_target or preview_result:
-        result = next(
-            item
-            for item in [result, result_no_limiter, result_no_limiter_normalized]
-            if item is not None
-        )
+        result = next(item for item in [result, result_no_limiter, result_no_limiter_normalized] if item is not None)
         create_preview(target, result, config, preview_target, preview_result)
 
     debug_line()

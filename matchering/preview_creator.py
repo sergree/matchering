@@ -44,12 +44,8 @@ def create_preview(
         f"with the analysis step of {config.preview_analysis_step / config.internal_sample_rate} seconds"
     )
 
-    target_pieces = strided_app_2d(
-        target, config.preview_size, config.preview_analysis_step
-    )
-    result_pieces = strided_app_2d(
-        result, config.preview_size, config.preview_analysis_step
-    )
+    target_pieces = strided_app_2d(target, config.preview_size, config.preview_analysis_step)
+    result_pieces = strided_app_2d(result, config.preview_size, config.preview_analysis_step)
 
     result_loudest_piece_idx = np.argmax(batch_rms_2d(result_pieces))
 
@@ -71,9 +67,7 @@ def create_preview(
             config.preview_fade_size,
             size(result_piece) // config.preview_fade_coefficient,
         )
-        target_piece, result_piece = fade(target_piece, fade_size), fade(
-            result_piece, fade_size
-        )
+        target_piece, result_piece = fade(target_piece, fade_size), fade(result_piece, fade_size)
 
     if preview_target:
         save(

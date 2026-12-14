@@ -47,17 +47,13 @@ def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
     return sound, sample_rate
 
 
-def __load_with_ffmpeg(
-    file: str, file_type: str, temp_folder: str
-) -> (np.ndarray, int):
+def __load_with_ffmpeg(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
     sound, sample_rate = None, None
     debug(f"Trying to load '{file}' with ffmpeg...")
     temp_file = os.path.join(temp_folder, random_file(prefix="temp"))
     with open(os.devnull, "w") as devnull:
         try:
-            subprocess.check_call(
-                ["ffmpeg", "-i", file, temp_file], stdout=devnull, stderr=devnull
-            )
+            subprocess.check_call(["ffmpeg", "-i", file, temp_file], stdout=devnull, stderr=devnull)
             sound, sample_rate = sf.read(temp_file, always_2d=True)
             if file_type == "TARGET":
                 warning(Code.WARNING_TARGET_IS_LOSSY)

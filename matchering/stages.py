@@ -65,7 +65,7 @@ def __match_levels(
         norm_ref, amp_coeff = normalize_reference(reference, config)
         normalized_references.append(norm_ref)
         amplitude_coefficients.append(amp_coeff)
-    
+
     final_amplitude_coefficient = sum(
         coeff * weight for coeff, weight in zip(amplitude_coefficients, reference_weights)
     )
@@ -99,9 +99,7 @@ def __match_levels(
         reference_match_rms_list.append(ref_match_rms)
 
     # Compute weighted average RMS
-    reference_match_rms = sum(
-        rms * weight for rms, weight in zip(reference_match_rms_list, reference_weights)
-    )
+    reference_match_rms = sum(rms * weight for rms, weight in zip(reference_match_rms_list, reference_weights))
 
     rms_coefficient, target_mid, target_side = get_rms_c_and_amplify_pair(
         target_mid,
@@ -181,9 +179,7 @@ def __correct_levels(
             result_mid_clipped, target_piece_size, target_divisions, "result"
         )
 
-        _, result_mid_clipped_match_rms = get_lpis_and_match_rms(
-            clipped_rmses, clipped_average_rms
-        )
+        _, result_mid_clipped_match_rms = get_lpis_and_match_rms(clipped_rmses, clipped_average_rms)
 
         rms_coefficient, result_mid, result = get_rms_c_and_amplify_pair(
             result_mid,
@@ -216,13 +212,9 @@ def __finalize(
             config.min_value,
             normalize_clipped=True,
         )
-        debug(
-            f"The amplitude of the normalized RESULT should be adjusted by {to_db(coefficient)}"
-        )
+        debug(f"The amplitude of the normalized RESULT should be adjusted by {to_db(coefficient)}")
         if not np.isclose(final_amplitude_coefficient, 1.0):
-            debug(
-                f"And by {to_db(final_amplitude_coefficient)} after applying some brickwall limiter to it"
-            )
+            debug(f"And by {to_db(final_amplitude_coefficient)} after applying some brickwall limiter to it")
 
     result = None
     if need_default:
@@ -249,13 +241,13 @@ def main(
         references = [reference]
     else:
         references = reference
-    
+
     # Default weights: equal distribution
     if reference_weights_levels is None:
         reference_weights_levels = [1.0 / len(references)] * len(references)
     if reference_weights_frequencies is None:
         reference_weights_frequencies = [1.0 / len(references)] * len(references)
-    
+
     # Normalize weights to sum to 1.0
     weights_sum = sum(reference_weights_levels)
     reference_weights_levels = [w / weights_sum for w in reference_weights_levels]

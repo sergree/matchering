@@ -44,24 +44,18 @@ def normalize_reference(reference: np.ndarray, config: Config) -> (np.ndarray, f
     return reference, final_amplitude_coefficient
 
 
-def __calculate_piece_sizes(
-    array: np.ndarray, max_piece_size: int, name: str, sample_rate: int
-) -> (int, int, int):
+def __calculate_piece_sizes(array: np.ndarray, max_piece_size: int, name: str, sample_rate: int) -> (int, int, int):
     array_size = size(array)
     divisions = int(array_size / max_piece_size) + 1
     debug(f"The {name} will be didived into {divisions} pieces")
 
     piece_size = int(array_size / divisions)
-    debug(
-        f"One piece of the {name} has a length of {piece_size} samples or {piece_size / sample_rate:.2f} seconds"
-    )
+    debug(f"One piece of the {name} has a length of {piece_size} samples or {piece_size / sample_rate:.2f} seconds")
 
     return array_size, divisions, piece_size
 
 
-def get_lpis_and_match_rms(
-    rmses: np.ndarray, average_rms: float
-) -> (np.ndarray, float):
+def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> (np.ndarray, float):
     loudest_piece_idxs = np.where(rmses >= average_rms)
 
     loudest_rmses = rmses[loudest_piece_idxs]
@@ -90,9 +84,7 @@ def __extract_loudest_pieces(
     return mid_loudest_pieces, side_loudest_pieces, match_rms
 
 
-def get_average_rms(
-    array: np.ndarray, piece_size: int, divisions: int, name: str
-) -> (np.ndarray, np.ndarray, float):
+def get_average_rms(array: np.ndarray, piece_size: int, divisions: int, name: str) -> (np.ndarray, np.ndarray, float):
     name = name.upper()
     unfolded_array = unfold(array, piece_size, divisions)
 
@@ -103,9 +95,7 @@ def get_average_rms(
     return unfolded_array, rmses, average_rms
 
 
-def __calculate_rms_coefficient(
-    array_match_rms: float, reference_match_rms: float, epsilon: float
-) -> float:
+def __calculate_rms_coefficient(array_match_rms: float, reference_match_rms: float, epsilon: float) -> float:
     rms_coefficient = reference_match_rms / max(epsilon, array_match_rms)
     debug(f"The RMS coefficient is: {to_db(rms_coefficient)}")
     return rms_coefficient
@@ -120,9 +110,7 @@ def get_rms_c_and_amplify_pair(
     name: str,
 ) -> (float, np.ndarray, np.ndarray):
     name = name.upper()
-    rms_coefficient = __calculate_rms_coefficient(
-        array_main_match_rms, reference_match_rms, epsilon
-    )
+    rms_coefficient = __calculate_rms_coefficient(array_main_match_rms, reference_match_rms, epsilon)
 
     debug(f"Modifying the amplitudes of the {name} audio...")
     array_main = amplify(array_main, rms_coefficient)

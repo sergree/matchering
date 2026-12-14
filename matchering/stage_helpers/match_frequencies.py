@@ -27,9 +27,7 @@ from .. import Config
 from ..dsp import ms_to_lr, smooth_lowess
 
 
-def __average_fft(
-    loudest_pieces: np.ndarray, sample_rate: int, fft_size: int
-) -> np.ndarray:
+def __average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
     *_, specs = signal.stft(
         loudest_pieces,
         sample_rate,
@@ -43,9 +41,7 @@ def __average_fft(
 
 
 def __smooth_exponentially(matching_fft: np.ndarray, config: Config) -> np.ndarray:
-    grid_linear = (
-        config.internal_sample_rate * 0.5 * np.linspace(0, 1, config.fft_size // 2 + 1)
-    )
+    grid_linear = config.internal_sample_rate * 0.5 * np.linspace(0, 1, config.fft_size // 2 + 1)
 
     grid_logarithmic = (
         config.internal_sample_rate
@@ -64,9 +60,7 @@ def __smooth_exponentially(matching_fft: np.ndarray, config: Config) -> np.ndarr
         matching_fft_log, config.lowess_frac, config.lowess_it, config.lowess_delta
     )
 
-    interpolator = interpolate.interp1d(
-        grid_logarithmic, matching_fft_log_filtered, "cubic", fill_value="extrapolate"
-    )
+    interpolator = interpolate.interp1d(grid_logarithmic, matching_fft_log_filtered, "cubic", fill_value="extrapolate")
     matching_fft_filtered = interpolator(grid_linear)
 
     matching_fft_filtered[0] = 0
@@ -83,12 +77,8 @@ def get_fir(
 ) -> np.ndarray:
     debug(f"Calculating the {name} FIR for the matching EQ...")
 
-    target_average_fft = __average_fft(
-        target_loudest_pieces, config.internal_sample_rate, config.fft_size
-    )
-    reference_average_fft = __average_fft(
-        reference_loudest_pieces, config.internal_sample_rate, config.fft_size
-    )
+    target_average_fft = __average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
+    reference_average_fft = __average_fft(reference_loudest_pieces, config.internal_sample_rate, config.fft_size)
 
     np.maximum(config.min_value, target_average_fft, out=target_average_fft)
     matching_fft = reference_average_fft / target_average_fft
