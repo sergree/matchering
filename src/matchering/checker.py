@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -21,9 +19,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import numpy as np
 from resampy import resample
 
-from .log import Code, warning, info, debug, ModuleError
-from . import Config
-from .dsp import size, is_mono, is_stereo, mono_to_stereo, count_max_peaks
+from .defaults import Config
+from .dsp import count_max_peaks, is_mono, is_stereo, mono_to_stereo, size
+from .log import Code, ModuleError, debug, info, warning
 from .utils import time_str
 
 

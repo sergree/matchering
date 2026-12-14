@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -33,7 +31,7 @@ class __LogHandlers:
 
     @staticmethod
     def __check_empty(explicit_handler, default_handler):
-        return explicit_handler if explicit_handler else default_handler
+        return explicit_handler or default_handler
 
     @classmethod
     def set_handlers(

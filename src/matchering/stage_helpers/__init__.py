@@ -1,21 +1,19 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering Stages
 ~~~~~~~~~~~~~~~~~~~~~
 
 Internal Matchering processing stage helpers.
 
-:copyright: (C) 2016-2022 Sergree
+:copyright: (C) 2016-2027 Sergree
 :license: GPLv3, see LICENSE for more details.
 
 """
 
+from .match_frequencies import convolve, get_fir
 from .match_levels import (
-    normalize_reference,
     analyze_levels,
     get_average_rms,
     get_lpis_and_match_rms,
     get_rms_c_and_amplify_pair,
+    normalize_reference,
 )
-from .match_frequencies import get_fir, convolve

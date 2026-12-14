@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -19,21 +17,21 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import numpy as np
-from typing import Union
-from .log import Code, info, debug, debug_line
-from . import Config
-from .utils import to_db
-from .dsp import amplify, normalize, clip
+
+from .defaults import Config
+from .dsp import amplify, clip, normalize
+from .limiter import limit
+from .log import Code, debug, debug_line, info
 from .stage_helpers import (
-    normalize_reference,
     analyze_levels,
-    get_fir,
     convolve,
     get_average_rms,
+    get_fir,
     get_lpis_and_match_rms,
     get_rms_c_and_amplify_pair,
+    normalize_reference,
 )
-from .limiter import limit
+from .utils import to_db
 
 
 def __match_levels(
@@ -61,13 +59,13 @@ def __match_levels(
     # Normalize references and compute weighted average amplitude coefficient
     normalized_references = []
     amplitude_coefficients = []
-    for i, reference in enumerate(references):
+    for reference in references:
         norm_ref, amp_coeff = normalize_reference(reference, config)
         normalized_references.append(norm_ref)
         amplitude_coefficients.append(amp_coeff)
 
     final_amplitude_coefficient = sum(
-        coeff * weight for coeff, weight in zip(amplitude_coefficients, reference_weights)
+        coeff * weight for coeff, weight in zip(amplitude_coefficients, reference_weights, strict=False)
     )
 
     (
@@ -87,8 +85,8 @@ def __match_levels(
 
     for i, reference in enumerate(normalized_references):
         (
-            ref_mid,
-            ref_side,
+            _ref_mid,
+            _ref_side,
             ref_mid_loudest_pieces,
             ref_side_loudest_pieces,
             ref_match_rms,
@@ -99,7 +97,9 @@ def __match_levels(
         reference_match_rms_list.append(ref_match_rms)
 
     # Compute weighted average RMS
-    reference_match_rms = sum(rms * weight for rms, weight in zip(reference_match_rms_list, reference_weights))
+    reference_match_rms = sum(
+        rms * weight for rms, weight in zip(reference_match_rms_list, reference_weights, strict=False)
+    )
 
     rms_coefficient, target_mid, target_side = get_rms_c_and_amplify_pair(
         target_mid,
@@ -152,8 +152,8 @@ def __match_frequencies(
     ]
 
     # Combine FIRs with weights
-    mid_fir = sum(fir * weight for fir, weight in zip(mid_firs, reference_weights))
-    side_fir = sum(fir * weight for fir, weight in zip(side_firs, reference_weights))
+    mid_fir = sum(fir * weight for fir, weight in zip(mid_firs, reference_weights, strict=False))
+    side_fir = sum(fir * weight for fir, weight in zip(side_firs, reference_weights, strict=False))
 
     result, result_mid = convolve(target_mid, mid_fir, target_side, side_fir)
 
@@ -181,7 +181,7 @@ def __correct_levels(
 
         _, result_mid_clipped_match_rms = get_lpis_and_match_rms(clipped_rmses, clipped_average_rms)
 
-        rms_coefficient, result_mid, result = get_rms_c_and_amplify_pair(
+        _, result_mid, result = get_rms_c_and_amplify_pair(
             result_mid,
             result,
             result_mid_clipped_match_rms,
@@ -228,19 +228,16 @@ def __finalize(
 
 def main(
     target: np.ndarray,
-    reference: Union[np.ndarray, list],
+    reference: np.ndarray | list,
     config: Config,
     need_default: bool = True,
     need_no_limiter: bool = False,
     need_no_limiter_normalized: bool = False,
-    reference_weights_levels: list = None,
-    reference_weights_frequencies: list = None,
+    reference_weights_levels: list | None = None,
+    reference_weights_frequencies: list | None = None,
 ) -> (np.ndarray, np.ndarray, np.ndarray):
     # Handle single reference or list of references
-    if isinstance(reference, np.ndarray):
-        references = [reference]
-    else:
-        references = reference
+    references = [reference] if isinstance(reference, np.ndarray) else reference
 
     # Default weights: equal distribution
     if reference_weights_levels is None:

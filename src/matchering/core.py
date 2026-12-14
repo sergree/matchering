@@ -1,8 +1,6 @@
-# -*- coding: utf-8 -*-
-
 """
 Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2022 Sergree
+Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -21,33 +19,37 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import math
 import os
 
-from .log import Code, info, debug, debug_line, ModuleError
-from . import Config, Result
-from .loader import load
-from .stages import main
-from .saver import save
-from .preview_creator import create_preview
-from .utils import get_temp_folder
 from .checker import check, check_equality
+from .defaults import Config
 from .dsp import channel_count, size
+from .loader import load
+from .log import Code, ModuleError, debug, debug_line, info
+from .preview_creator import create_preview
+from .results import Result
+from .saver import save
+from .stages import main
+from .utils import get_temp_folder
 
 
 def process(
     target: str,
     reference,
     results: list,
-    config: Config = Config(),
+    config: Config | None = None,
     preview_target: Result = None,
     preview_result: Result = None,
     reference_weights_levels=None,
     reference_weights_frequencies=None,
 ):
+    if config is None:
+        config = Config()
+
     debug("Please give us a star to help the project: https://github.com/sergree/matchering")
     debug_line()
     info(Code.INFO_LOADING)
 
     if not results:
-        raise RuntimeError(f"The result list is empty")
+        raise RuntimeError("The result list is empty")
 
     # Handle single reference for backward compatibility
     if isinstance(reference, (str, os.PathLike)):
@@ -72,7 +74,7 @@ def process(
             raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
 
     # Get a temporary folder for converting mp3's
-    temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
+    temp_folder = config.temp_folder or get_temp_folder(results)
 
     # Load the target
     target, target_sample_rate = load(target, "target", temp_folder)
@@ -135,10 +137,7 @@ def process(
         if required_result.use_limiter:
             correct_result = result
         else:
-            if required_result.normalize:
-                correct_result = result_no_limiter_normalized
-            else:
-                correct_result = result_no_limiter
+            correct_result = result_no_limiter_normalized if required_result.normalize else result_no_limiter
         save(
             required_result.file,
             correct_result,
