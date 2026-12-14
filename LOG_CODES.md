@@ -1,12 +1,12 @@
 # Matchering 2.0 Log Codes Overview
 
-Each **[Matchering 2.0](https://github.com/sergree/matchering)** processing error message begins with a special four-digit code. 
+Each **[Matchering 2.0](https://github.com/sergree/matchering)** processing error message begins with a special four-digit code.
 
 Also, if you call `mg.log(handler, show_codes=True)`, the default **info** and **warning** messages will also start displaying these codes.
 
 This is done for the convenience of connecting this module to various backends. If the remote system knows the meaning of these codes, it can correctly respond to them, regardless of the platform.
 
-### Info Codes
+## Info Codes
 
 **Code**|**Meaning**
 -----|-----
@@ -25,7 +25,7 @@ This is done for the convenience of connecting this module to various backends. 
 2202|The REFERENCE audio was resampled
 2203|Presumably the REFERENCE audio format is lossy
 
-### Warning Codes
+## Warning Codes
 
 **Code**|**Meaning**
 -----|-----
@@ -34,7 +34,7 @@ This is done for the convenience of connecting this module to various backends. 
 3003|The TARGET audio sample rate and internal sample rate were different. The TARGET audio was resampled
 3004|Presumably the TARGET audio format is lossy. It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)
 
-### Error Codes
+## Error Codes
 
 **Code**|**Meaning**
 -----|-----
