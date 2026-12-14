@@ -24,7 +24,7 @@ from typing import TypeAlias, TypeVar
 from .checker import check, check_equality
 from .defaults import Config
 from .dsp import channel_count, size
-from .loader import load
+from .loader import _FileInput, load
 from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
 from .results import Result
@@ -32,14 +32,13 @@ from .saver import save
 from .stages import main
 from .utils import get_temp_folder
 
-_FilePath: TypeAlias = str | os.PathLike[str]
-_PathT = TypeVar("_PathT", bound=_FilePath)
+_PathT = TypeVar("_PathT", bound=_FileInput)
 _Weights: TypeAlias = list[float] | list[int] | tuple[float, ...]
 
 
 def process(
-    target: _FilePath,
-    reference: _FilePath | list[_PathT],
+    target: _FileInput,
+    reference: _FileInput | list[_PathT],
     results: Sequence[Result],
     config: Config | None = None,
     preview_target: Result | None = None,
@@ -57,11 +56,11 @@ def process(
     if not results:
         raise RuntimeError("The result list is empty")
 
-    # Handle single reference for backward compatibility
-    if isinstance(reference, (str, os.PathLike)):
-        references = [reference]
-    elif isinstance(reference, list):
+    # A single reference takes the same inputs as the target, a file object included
+    if isinstance(reference, list):
         references = reference
+    elif isinstance(reference, (str, os.PathLike, bytes)) or hasattr(reference, "read"):
+        references = [reference]
     else:
         raise RuntimeError('"reference" must be a file name or a list of file names')
 
