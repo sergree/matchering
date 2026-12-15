@@ -19,14 +19,14 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 # Checks the archives before anybody publishes them: one wheel and one sdist,
 # both carrying the version of pyproject.toml (or the one given with --version)
 # and the same metadata, README included, equal to the README file of the
-# checkout. --citation also compares CITATION.cff. Prints the metadata and the
-# hashes, so a release can be looked at before the upload is approved.
-# Exit code 1 on any miss.
-#   python tools/ci/check_dist.py [--version X.Y.Z] [--citation] dist
+# checkout. --citation also requires the top-level version of CITATION.cff to
+# be the same. Prints the metadata and the hashes, so a release can be looked
+# at before the upload is approved. Exit code 1 on any miss.
+# Needs PyYAML from the dev group.
+#   uv run --no-sync python tools/ci/check_dist.py [--version X.Y.Z] [--citation] dist
 
 import argparse
 import hashlib
-import re
 import sys
 import tarfile
 import tomllib
@@ -34,12 +34,26 @@ import zipfile
 from email.parser import Parser
 from pathlib import Path
 
+import yaml
+
 NAME = "matchering"
-CITATION_VERSION = re.compile(r'(?m)^version:[ \t]*"?([^"\s#]+)"?[ \t]*$')
 
 
 class CheckError(Exception):
     pass
+
+
+class StrictLoader(yaml.SafeLoader):
+    # PyYAML silently keeps the last of two equal keys; two "version" keys are a mistake.
+    def construct_mapping(self, node, deep=False):
+        seen = []
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                line = key_node.start_mark.line + 1
+                raise CheckError(f"CITATION.cff: duplicate key {key!r} on line {line}")
+            seen.append(key)
+        return super().construct_mapping(node, deep)
 
 
 def file_version(path: Path, suffix: str) -> str:
@@ -103,10 +117,14 @@ def readme_text(project: dict) -> str | None:
 
 
 def citation_version() -> str:
-    match = CITATION_VERSION.search(Path("CITATION.cff").read_text(encoding="utf-8"))
-    if match is None:
+    try:
+        document = yaml.load(Path("CITATION.cff").read_text(encoding="utf-8"), Loader=StrictLoader)
+    except yaml.YAMLError as error:
+        raise CheckError(f"CITATION.cff: {' '.join(str(error).split())}") from None
+    version = document.get("version") if isinstance(document, dict) else None
+    if not isinstance(version, str) or not version:
         raise CheckError("CITATION.cff: no top-level version")
-    return match[1]
+    return version
 
 
 def checked(metadata: str, archive: str, expected: str) -> str:
@@ -140,7 +158,14 @@ def main() -> int:
         readme = readme_text(project)
         if readme is not None and wheel_text.partition("\n\n")[2].rstrip("\n") != readme.rstrip("\n"):
             raise CheckError(f"{wheel.name}: the README inside differs from {project['readme']}")
-    except (CheckError, OSError, tarfile.TarError, zipfile.BadZipFile, tomllib.TOMLDecodeError) as error:
+    except (
+        CheckError,
+        OSError,
+        UnicodeDecodeError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        tomllib.TOMLDecodeError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     for archive in (wheel, sdist):
