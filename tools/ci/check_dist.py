@@ -1,0 +1,155 @@
+"""
+Matchering - Audio Matching and Mastering Python Library
+Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""
+
+# Checks the archives before anybody publishes them: one wheel and one sdist,
+# both carrying the version of pyproject.toml (or the one given with --version)
+# and the same metadata, README included, equal to the README file of the
+# checkout. --citation also compares CITATION.cff. Prints the metadata and the
+# hashes, so a release can be looked at before the upload is approved.
+# Exit code 1 on any miss.
+#   python tools/ci/check_dist.py [--version X.Y.Z] [--citation] dist
+
+import argparse
+import hashlib
+import re
+import sys
+import tarfile
+import tomllib
+import zipfile
+from email.parser import Parser
+from pathlib import Path
+
+NAME = "matchering"
+CITATION_VERSION = re.compile(r'(?m)^version:[ \t]*"?([^"\s#]+)"?[ \t]*$')
+
+
+class CheckError(Exception):
+    pass
+
+
+def file_version(path: Path, suffix: str) -> str:
+    parts = path.name[: -len(suffix)].split("-")
+    if len(parts) < 2 or parts[0] != NAME:
+        raise CheckError(f"{path.name}: expected {NAME}-<version>{suffix}")
+    return parts[1]
+
+
+def archives(dist: Path) -> tuple[Path, Path]:
+    # uv leaves a .gitignore in dist; hidden files are never uploaded.
+    inside = sorted(path.name for path in dist.iterdir() if not path.name.startswith("."))
+    wheels = [name for name in inside if name.endswith(".whl")]
+    sdists = [name for name in inside if name.endswith(".tar.gz")]
+    if len(inside) != 2 or len(wheels) != 1 or len(sdists) != 1:
+        raise CheckError(f"{dist} must hold one wheel and one sdist, it holds {inside}")
+    return dist / wheels[0], dist / sdists[0]
+
+
+def wheel_metadata(wheel: Path) -> str:
+    member = f"{NAME}-{file_version(wheel, '.whl')}.dist-info/METADATA"
+    with zipfile.ZipFile(wheel) as archive:
+        try:
+            return archive.read(member).decode("utf-8")
+        except KeyError:
+            raise CheckError(f"{wheel.name}: no {member}") from None
+
+
+def sdist_metadata(sdist: Path) -> str:
+    member = f"{NAME}-{file_version(sdist, '.tar.gz')}/PKG-INFO"
+    with tarfile.open(sdist) as archive:
+        try:
+            content = archive.extractfile(member)
+        except KeyError:
+            content = None
+        if content is None:
+            raise CheckError(f"{sdist.name}: no {member}")
+        return content.read().decode("utf-8")
+
+
+def load_project() -> dict:
+    return tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+
+
+def project_version(project: dict) -> str:
+    version = project.get("version")
+    if not isinstance(version, str):
+        raise CheckError("pyproject.toml: the version of [project] is missing")
+    return version
+
+
+def readme_text(project: dict) -> str | None:
+    readme = project.get("readme")
+    if isinstance(readme, dict):
+        readme = readme.get("file")
+    if readme is None:
+        return None
+    if not isinstance(readme, str):
+        raise CheckError("pyproject.toml: the readme of [project] is not understood")
+    return Path(readme).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def citation_version() -> str:
+    match = CITATION_VERSION.search(Path("CITATION.cff").read_text(encoding="utf-8"))
+    if match is None:
+        raise CheckError("CITATION.cff: no top-level version")
+    return match[1]
+
+
+def checked(metadata: str, archive: str, expected: str) -> str:
+    text = metadata.replace("\r\n", "\n")
+    parsed = Parser().parsestr(text)
+    if parsed["Name"] != NAME or parsed["Version"] != expected:
+        raise CheckError(f"{archive}: {parsed['Name']} {parsed['Version']} inside, {NAME} {expected} expected")
+    return text
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Check the wheel and the sdist of a release.")
+    parser.add_argument("--version", help="the version both archives must carry (default: the one in pyproject.toml)")
+    parser.add_argument("--citation", action="store_true", help="also compare the version in CITATION.cff")
+    parser.add_argument("dist", type=Path, help="folder with the wheel and the sdist")
+    args = parser.parse_args()
+    try:
+        project = load_project()
+        version = project_version(project)
+        if args.version is not None and args.version != version:
+            raise CheckError(f"pyproject.toml says {version}, {args.version} was expected")
+        if args.citation and citation_version() != version:
+            raise CheckError(f"CITATION.cff says {citation_version()}, {version} was expected")
+        wheel, sdist = archives(args.dist)
+        for archive, suffix in ((wheel, ".whl"), (sdist, ".tar.gz")):
+            if file_version(archive, suffix) != version:
+                raise CheckError(f"{archive.name}: {version} was expected")
+        wheel_text = checked(wheel_metadata(wheel), wheel.name, version)
+        if wheel_text != checked(sdist_metadata(sdist), sdist.name, version):
+            raise CheckError("the wheel and the sdist carry different metadata")
+        readme = readme_text(project)
+        if readme is not None and wheel_text.partition("\n\n")[2].rstrip("\n") != readme.rstrip("\n"):
+            raise CheckError(f"{wheel.name}: the README inside differs from {project['readme']}")
+    except (CheckError, OSError, tarfile.TarError, zipfile.BadZipFile, tomllib.TOMLDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    for archive in (wheel, sdist):
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        print(f"{archive.name}  {archive.stat().st_size} bytes  sha256 {digest}")
+    print()
+    print(wheel_text.partition("\n\n")[0])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

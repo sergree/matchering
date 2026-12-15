@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.15"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv build
+      - run: uvx twine@7.0.0 check --strict dist/*
+      - run: python3 tools/ci/check_dist.py dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  test:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: uv sync --locked --no-install-project
+      - name: Install the built wheel instead of the sources
+        run: uv pip install --python .venv --no-deps dist/*.whl
+      - name: Check Python version
+        run: |
+          actual="$(uv run --no-sync python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          if [ "$actual" != "$UV_PYTHON" ]; then
+            echo "::error::Expected Python $UV_PYTHON, got $actual"
+            exit 1
+          fi
+      - run: uv run --no-sync ty check --python-version "$UV_PYTHON"
+      - run: uv run --no-sync pytest -m "not ffmpeg"
+      - name: Install the built wheel into a clean environment and import it
+        run: |
+          uv venv "$RUNNER_TEMP/wheel" --python "$UV_PYTHON"
+          uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl
+          uv run --no-project --python "$RUNNER_TEMP/wheel" python -c "import matchering; print(matchering.__version__)"
+
+  stand:
+    name: Audio regression and FFmpeg tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - run: ffmpeg -version
+      - run: uv run --locked pytest -m ffmpeg
+      - run: uv run --locked python tools/regress/regress.py --quick
+
+  lowest:
+    name: Verify minimum dependency versions
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.11"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Install libsndfile, which the oldest allowed soundfile needs on Linux
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libsndfile1
+      - name: Resolve and install the lowest versions, wheels only
+        run: uv sync --resolution lowest-direct --upgrade --no-build
+      - name: Compare the installed versions with the declared minimums
+        run: uv run --no-sync python tools/ci/check_lowest.py
+      - name: Tests against the lowest versions
+        run: uv run --no-sync pytest -m "not ffmpeg"
