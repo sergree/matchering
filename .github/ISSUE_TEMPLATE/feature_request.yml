@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest a new feature or an improvement to Matchering.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Tell us what's difficult or impossible with Matchering today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How would you like Matchering to handle it?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What workarounds have you tried?
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?

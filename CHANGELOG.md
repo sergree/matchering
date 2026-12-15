@@ -1,0 +1,43 @@
+# Changelog
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+**Upgrading from 2.0.6?** You'll need Python 3.11 or later (previously 3.8 or later). If you use the standalone CLI, [download the latest `mg_cli.py`](https://github.com/sergree/matchering-cli/blob/master/mg_cli.py). Older copies fail on startup because they read package attributes that have been removed.
+
+### Added
+
+- `process()` now accepts a list of tracks in `reference`. You can still pass a single file path (including a `bytes` path) or a file-like object. ([#82](https://github.com/sergree/matchering/pull/82), [@soundsnep](https://github.com/soundsnep))
+- `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. Invalid weights raise `ModuleError` with code `4105`.
+- You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
+- The package includes a `py.typed` marker so type checkers can use its annotations.
+- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare the output with 2.0.6 bit for bit.
+
+### Changed
+
+- Matchering now requires `resampy>=0.4.3` and `statsmodels>=0.13.3`.
+- `import matchering` is faster. Matchering loads `statsmodels` and `resampy` on first use.
+- `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
+- `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.
+- The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.
+- Package metadata now identifies the license as `GPL-3.0-or-later` using SPDX.
+
+### Removed
+
+- Matchering no longer exports `__title__`, `__author__`, `__credits__`, `__maintainer__`, `__email__`, `__license__`, or `__copyright__`. `matchering.__version__` now comes from the installed package metadata. When working from source, run `uv sync` or `pip install -e .` before importing Matchering.
+- The old landing page, `THOUGHTS.md`, `LIMITER_TEST.md`, `DOCKER_LINUX.md`, `DOCKER_MACOS.md`, `DOCKER_WINDOWS.md`, and `DOCKER_UPDATING.md`.
+
+### Fixed
+
+- Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
+- Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet.
+- Each `Config` instance now gets its own default limiter settings.
+- Matchering rounds preview lengths, analysis steps, and fade durations to whole samples. Fractional values no longer cause a `TypeError`.
+- On Windows, Matchering now handles non-ASCII file names passed as bytes.
+- If libsndfile can't decode audio from a file-like object, Matchering now raises `ModuleError` with code `4001` (target) or `4101` (reference) instead of `TypeError`.
+- Importing Matchering no longer triggers a SciPy deprecation warning.
+
+## 2.0.6 and earlier
+
+See [GitHub Releases](https://github.com/sergree/matchering/releases).

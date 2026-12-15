@@ -193,9 +193,18 @@ def test_missing_sdist_fails(tmp_path):
 
 @pytest.mark.parametrize(
     "citation",
-    [None, 'cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.1"\n', "cff-version: 1.2.0\nmessage: sdf\n"],
+    [
+        None,
+        'cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.1"\n',
+        "cff-version: 1.2.0\nmessage: sdf\n",
+        'cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.0"\nversion: "2.1.1"\n',
+        'cff-version: 1.2.0\nmessage: "sdf"\ntitle: "One"\ntitle: "Two"\nversion: "2.1.0"\n',
+        'cff-version: 1.2.0\nmessage: "sdf\nversion: "2.1.0"\n',
+        'cff-version: 1.2.0\nmessage: "sdf"\nauthors:\n  - family-names: Yu\n    version: "2.1.0"\n',
+        "cff-version: 1.2.0\nmessage: sdf\nversion: 2.1\n",
+    ],
 )
-def test_citation_with_another_or_missing_version_fails(tmp_path, citation):
+def test_citation_with_another_missing_or_broken_version_fails(tmp_path, citation):
     make_release(tmp_path)
     if citation is not None:
         (tmp_path / "CITATION.cff").write_text(citation, encoding="utf-8")
@@ -206,9 +215,31 @@ def test_citation_with_another_or_missing_version_fails(tmp_path, citation):
     assert "CITATION.cff" in result.stderr
 
 
-def test_citation_with_the_release_version_passes(tmp_path):
+def test_duplicate_citation_key_names_the_key_and_the_line(tmp_path):
     make_release(tmp_path)
-    (tmp_path / "CITATION.cff").write_text('cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.0"\n', encoding="utf-8")
+    (tmp_path / "CITATION.cff").write_text(
+        'cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.0"\nversion: "2.1.0"\n', encoding="utf-8"
+    )
+
+    result = run("check_dist.py", "--citation", "dist", cwd=tmp_path)
+
+    assert (result.returncode, "duplicate key 'version' on line 4" in result.stderr) == (1, True)
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        'cff-version: 1.2.0\nmessage: "sdf"\nversion: "2.1.0"\n',
+        "cff-version: 1.2.0\nmessage: 'sdf'\nversion: '2.1.0' # the same as in pyproject.toml\n",
+        "# A comment and empty lines are fine.\n\n"
+        + 'cff-version: 1.2.0\nmessage: "sdf"\nauthors:\n'
+        + '  - given-names: Josiah\n    family-names: Carberry\n    orcid: "https://orcid.org/0000-0002-1825-0097"\n'
+        + 'keywords:\n  - audio\nversion: "2.1.0"\n',
+    ],
+)
+def test_citation_with_the_release_version_passes(tmp_path, citation):
+    make_release(tmp_path)
+    (tmp_path / "CITATION.cff").write_text(citation, encoding="utf-8")
 
     result = run("check_dist.py", "--version", "2.1.0", "--citation", "dist", cwd=tmp_path)
 

@@ -1,0 +1,35 @@
+# Keep version in sync with pyproject.toml and add date-released on release day.
+
+cff-version: 1.2.0
+message: "If you use Matchering in your research, please cite the software as follows."
+title: "Matchering"
+type: software
+authors:
+  - given-names: Sergey
+    family-names: Grishakov
+    orcid: "https://orcid.org/0009-0009-6656-7636"
+  - given-names: Chin-Yun
+    family-names: Yu
+    orcid: "https://orcid.org/0000-0003-3782-2713"
+  - given-names: Igor
+    family-names: Isaev
+  - given-names: Elizaveta
+    family-names: Grishakova
+  - given-names: Artem
+    family-names: Ponomarenko
+  - given-names: Maria
+    family-names: Grishakova
+  - given-names: Alexander
+    family-names: Drobin
+license: GPL-3.0-or-later
+repository-code: "https://github.com/sergree/matchering"
+abstract: >-
+  Matchering is an open-source Python library for reference-based audio mastering.
+  It analyzes one or more reference tracks to adjust the tonal balance, stereo
+  width, RMS level, and peak amplitude of a mix.
+keywords:
+  - audio mastering
+  - audio matching
+  - digital signal processing
+  - Python
+version: "2.1.0.dev0"

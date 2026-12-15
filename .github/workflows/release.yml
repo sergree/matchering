@@ -56,13 +56,16 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+      # The dev group brings PyYAML for the check below. It has to be installed before the version
+      # of pyproject.toml changes, otherwise --locked would refuse the lockfile.
+      - run: uv sync --locked --only-dev
       - name: Build with the version of the tag
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
           uv version "$VERSION" --frozen
           uv build
-          python3 tools/ci/check_dist.py --version "$VERSION" dist
+          uv run --no-sync python tools/ci/check_dist.py --version "$VERSION" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-testpypi
@@ -93,14 +96,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
+      # The dev group brings PyYAML for the check below.
+      - run: uv sync --locked --only-dev
       - name: The archives carry the version of the tag, the metadata goes into the log
         env:
           VERSION: ${{ needs.tag.outputs.version }}
-        run: python3 tools/ci/check_dist.py --version "$VERSION" --citation dist
+        run: uv run --no-sync python tools/ci/check_dist.py --version "$VERSION" --citation dist
 
   publish-pypi:
     name: Publish to PyPI

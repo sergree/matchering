@@ -1,0 +1,75 @@
+# Contributing to Matchering
+
+We take backward compatibility seriously. Especially when you can hear it.
+
+## Where to start
+
+- [Report a bug](https://github.com/sergree/matchering/issues/new?template=bug_report.yml) or [request a feature](https://github.com/sergree/matchering/issues/new?template=feature_request.yml).
+- For larger changes, open an issue first so we can talk through the approach.
+- Questions about using Matchering are welcome in [Issues](https://github.com/sergree/matchering/issues).
+- To report a vulnerability, follow the [security policy](SECURITY.md).
+
+## Set up your environment
+
+Install [uv](https://docs.astral.sh/uv/), then run these commands.
+
+```sh
+git clone --branch develop https://github.com/sergree/matchering.git
+cd matchering
+uv sync
+```
+
+`uv sync` installs Matchering in editable mode. Without the installed metadata, importing directly from `src/` can raise `PackageNotFoundError` when Matchering looks up `__version__`.
+
+## Run the checks
+
+```sh
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+uv run pytest
+```
+
+`pytest` skips the FFmpeg tests unless `ffmpeg` is on your `PATH`. To run just those tests, use `uv run pytest -m ffmpeg`.
+
+## Check the audio
+
+If you change audio processing, compare your output with Matchering 2.0.6 using the [audio regression tests](tools/regress/README.md). You'll need FFmpeg. The first run may download Python packages.
+
+```sh
+uv run python tools/regress/regress.py --quick
+```
+
+Use `--quick` while you work. Run the full suite without `--quick` before submitting your changes.
+
+| Class | What changes | What we check in 2.x |
+|---|---|---|
+| A | No changes to the math (e.g. memory optimizations or packaging) | Audio samples must match 2.0.6 bit for bit. |
+| B | Different calculations, same intended sound (e.g. a new resampler) | Run with `--tolerance` and share the results. The maintainer must approve the change. |
+| C | A deliberate change in sound (e.g. dither or a new limiter) | The feature must be off by default. The maintainer makes the final call after a blind listening test. |
+
+For class B, all test cases must stay within these limits compared with 2.0.6.
+
+- EQ curves may differ by at most 0.05 dB.
+- The RMS level of the difference signal must be below -70 dB relative to the original output. For clips at least four seconds long, this check excludes one second at each end.
+- True peak may rise by at most 0.01 dB.
+
+## Keep the API compatible
+
+- Preserve the names exported by [`src/matchering/__init__.py`](src/matchering/__init__.py). Keep existing defaults and positional arguments. Add new parameters at the end and make them optional.
+- Other projects import `matchering.stages.main`, `matchering.defaults.Config`, `matchering.defaults.LimiterConfig`, `matchering.log.handlers.set_handlers`, `matchering.log.exceptions.ModuleError`, and `matchering.log.Code`. Keep these imports and calls working.
+- Preserve the interfaces of `matchering.dsp`, `matchering.limiter`, `matchering.utils`, and `matchering.stage_helpers.match_levels`.
+- Preserve existing [message codes](src/matchering/log/codes.py), [message text](src/matchering/log/explanations.py), and the `ModuleError` format `<4 digits>: <text>`. Add new codes as needed.
+
+## Open a pull request
+
+- Create a branch from `develop`. Push it to your fork and open a pull request against `develop`. Keep each pull request focused on one change.
+- Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
+- Include a test for each bug fix or new feature.
+- For user-facing changes, add an entry under `Unreleased` in the [changelog](CHANGELOG.md).
+
+You're responsible for the code you submit, including AI-generated code. Be ready to explain every line.
+
+## License
+
+By contributing, you agree to license your contributions under [GPL-3.0-or-later](LICENSE).

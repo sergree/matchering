@@ -18,7 +18,7 @@ defaults:
 
 jobs:
   lint:
-    name: Ruff
+    name: Ruff and CITATION.cff
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,6 +28,9 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
+      # The validator Zenodo uses on the files it archives.
+      - name: Validate CITATION.cff
+        run: uvx cffconvert@2.0.0 --validate
 
   build:
     name: Build
@@ -37,9 +40,12 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
+      # The dev group brings PyYAML for the check below. The dependencies of the package are not needed.
+      - run: uv sync --locked --only-dev
       - run: uv build
       - run: uvx twine@7.0.0 check --strict dist/*
-      - run: python3 tools/ci/check_dist.py dist
+      # The version of CITATION.cff must equal the version of pyproject.toml.
+      - run: uv run --no-sync python tools/ci/check_dist.py --citation dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
