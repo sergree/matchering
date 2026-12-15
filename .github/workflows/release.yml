@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "testpypi-*"
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.15"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tag:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.tag.outputs.kind }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tell a release tag from a rehearsal tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/ci/check_tag.py "$TAG" >> "$GITHUB_OUTPUT"
+      - name: Check that the tag points to the tip of master
+        env:
+          KIND: ${{ steps.tag.outputs.kind }}
+        run: |
+          if [ "$KIND" = release ] && [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/master)" ]; then
+            echo "::error::The tag must point at the tip of master"
+            exit 1
+          fi
+
+  checks:
+    name: CI
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+
+  build-testpypi:
+    name: Build the rehearsal version
+    needs: tag
+    if: needs.tag.outputs.kind == 'trial'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Build with the version of the tag
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          uv version "$VERSION" --frozen
+          uv build
+          python3 tools/ci/check_dist.py --version "$VERSION" dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-testpypi
+          path: dist
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: [tag, checks, build-testpypi]
+    if: needs.tag.outputs.kind == 'trial'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-testpypi
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  check-release:
+    name: Check the release archives
+    needs: [tag, checks]
+    if: needs.tag.outputs.kind == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: The archives carry the version of the tag, the metadata goes into the log
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: python3 tools/ci/check_dist.py --version "$VERSION" --citation dist
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [tag, check-release]
+    if: needs.tag.outputs.kind == 'release'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
