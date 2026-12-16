@@ -4,10 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-**Upgrading from 2.0.6?** You'll need Python 3.11 or later (previously 3.8 or later). If you use the standalone CLI, [download the latest `mg_cli.py`](https://github.com/sergree/matchering-cli/blob/master/mg_cli.py). Older copies fail on startup because they read package attributes that have been removed.
+**Upgrading from 2.0.6?** You'll need Python 3.11 or later (previously 3.8 or later). The CLI now ships with Matchering. If you still use the standalone CLI, [download the latest `mg_cli.py`](https://github.com/sergree/matchering-cli/blob/master/mg_cli.py). Older copies fail on startup because they read package attributes that have been removed.
 
 ### Added
 
+- Run `uvx matchering mix.wav reference.wav master.wav` to master a track from the command line. The new CLI accepts the original `mg_cli.py` flags as well as `--no-limiter` and `--dont-normalize`. It supports batch processing, multiple bit depths in one pass, WAV previews, and live progress. Use `--force` to overwrite existing results.
 - `process()` now accepts a list of tracks in `reference`. You can still pass a single file path (including a `bytes` path) or a file-like object. ([#82](https://github.com/sergree/matchering/pull/82), [@soundsnep](https://github.com/soundsnep))
 - `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. Invalid weights raise `ModuleError` with code `4105`.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
@@ -17,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Matchering now requires `resampy>=0.4.3` and `statsmodels>=0.13.3`.
+- Matchering now depends on `rich` for interactive CLI output.
 - `import matchering` is faster. Matchering loads `statsmodels` and `resampy` on first use.
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
