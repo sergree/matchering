@@ -45,6 +45,7 @@ dependencies = [
     "scipy>=1.9.2",
     "soundfile>=0.11.0",
     "resampy>=0.4.3",
+    "rich>=13.0.0",
     "statsmodels>=0.13.3",
 ]
 
@@ -54,6 +55,9 @@ Documentation = "https://sergree.github.io/matchering/docs/"
 Changelog = "https://github.com/sergree/matchering/blob/master/CHANGELOG.md"
 "Issue Tracker" = "https://github.com/sergree/matchering/issues"
 Funding = "https://t.me/tribute/app?startapp=de85"
+
+[project.scripts]
+matchering = "matchering.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]

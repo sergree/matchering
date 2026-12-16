@@ -44,6 +44,8 @@ jobs:
       - run: uv sync --locked --only-dev
       - run: uv build
       - run: uvx twine@7.0.0 check --strict dist/*
+      # Run the CLI from the wheel before publishing it
+      - run: uvx --from dist/*.whl matchering --help
       # The version of CITATION.cff must equal the version of pyproject.toml.
       - run: uv run --no-sync python tools/ci/check_dist.py --citation dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,6 +88,10 @@ jobs:
             echo "::error::Expected Python $UV_PYTHON, got $actual"
             exit 1
           fi
+      - name: Check both CLI entry points in the installed wheel
+        run: |
+          uv run --no-sync matchering --version
+          uv run --no-sync python -m matchering --version
       - run: uv run --no-sync ty check --python-version "$UV_PYTHON"
       - run: uv run --no-sync pytest -m "not ffmpeg"
       - name: Install the built wheel into a clean environment and import it
@@ -93,6 +99,7 @@ jobs:
           uv venv "$RUNNER_TEMP/wheel" --python "$UV_PYTHON"
           uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl
           uv run --no-project --python "$RUNNER_TEMP/wheel" python -c "import matchering; print(matchering.__version__)"
+          uv run --no-project --python "$RUNNER_TEMP/wheel" matchering --version
 
   stand:
     name: Audio regression and FFmpeg tests
