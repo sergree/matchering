@@ -115,9 +115,10 @@ def test_stages_are_printed_without_codes_and_preview_adds_one(audio, tmp_path: 
 
 def test_quiet_leaves_errors_only(audio, tmp_path: Path) -> None:
     assert run(audio.target, audio.reference, tmp_path / "a.wav", "-q") == (0, "")
-    code, out = run(audio.broken, audio.reference, tmp_path / "b.wav", "-q")
+    # A track that is too short fails after loading, so the output does not depend on FFmpeg
+    code, out = run(audio.tiny, audio.reference, tmp_path / "b.wav", "-q")
     assert code == 1
-    assert out.splitlines() == [f"error 4001: Audio stream error in the TARGET file: {audio.broken}"]
+    assert out.splitlines() == [f"error 4003: The track length is too small in the TARGET file: {audio.tiny}"]
 
 
 def test_library_error_names_the_code_the_file_and_the_limit(
