@@ -29,7 +29,8 @@ from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
 from .results import Result
 from .saver import save
-from .stages import main
+from .stages import _main
+from .stages import main as main
 from .utils import get_temp_folder
 
 _PathT = TypeVar("_PathT", bound=_FileInput)
@@ -96,11 +97,14 @@ def process(
         loaded_references.append(ref)
         if reference_sample_rate is None:
             reference_sample_rate = ref_sr
+        # A loop variable would keep the last reference in memory until process() returns.
+        del ref
 
     # Analyze the target and the references together
     if not config.allow_equality:
         for loaded_reference in loaded_references:
             check_equality(loaded_target, loaded_reference)
+            del loaded_reference
 
     # Validation of the most important conditions
     if (
@@ -118,21 +122,19 @@ def process(
     if reference_weights_frequencies is None:
         reference_weights_frequencies = [1.0 / len(loaded_references)] * len(loaded_references)
 
-    # Process
-    result, result_no_limiter, result_no_limiter_normalized = main(
-        loaded_target,
-        loaded_references,
+    # Let _main release the audio arrays as soon as it finishes using them.
+    inputs = [loaded_target, loaded_references]
+    del loaded_target, loaded_references
+    result, result_no_limiter, result_no_limiter_normalized, loaded_target = _main(
+        inputs,
         config,
-        reference_weights_levels=reference_weights_levels,
-        reference_weights_frequencies=reference_weights_frequencies,
         need_default=any(rr.use_limiter for rr in results),
         need_no_limiter=any(not rr.use_limiter and not rr.normalize for rr in results),
         need_no_limiter_normalized=any(not rr.use_limiter and rr.normalize for rr in results),
+        reference_weights_levels=reference_weights_levels,
+        reference_weights_frequencies=reference_weights_frequencies,
+        keep_target=bool(preview_target or preview_result),
     )
-
-    del loaded_references
-    if not (preview_target or preview_result):
-        del loaded_target
 
     debug_line()
     info(Code.INFO_EXPORTING)
@@ -153,6 +155,7 @@ def process(
 
     # Creating a preview (if needed)
     if preview_target or preview_result:
+        assert loaded_target is not None
         result = next(item for item in [result, result_no_limiter, result_no_limiter_normalized] if item is not None)
         create_preview(loaded_target, result, config, preview_target, preview_result)
 

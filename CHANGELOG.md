@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Matchering now requires `resampy>=0.4.3` and `statsmodels>=0.13.3`.
 - `import matchering` is faster. Matchering loads `statsmodels` and `resampy` on first use.
+- Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
 - `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.
 - The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.

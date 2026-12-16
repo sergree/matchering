@@ -68,7 +68,7 @@ For class B, all test cases must stay within these limits compared with 2.0.6.
 - Include a test for each bug fix or new feature.
 - For user-facing changes, add an entry under `Unreleased` in the [changelog](CHANGELOG.md).
 
-You're responsible for the code you submit, including AI-generated code. Be ready to explain every line.
+You're responsible for the code you submit, including AI-generated code. Be ready to explain what changed, why, and how you tested it.
 
 ## License
 

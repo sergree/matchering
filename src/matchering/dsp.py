@@ -50,17 +50,23 @@ def count_max_peaks(array: np.ndarray) -> tuple[float, np.intp]:
 
 
 def lr_to_ms(array: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    array = np.copy(array)
-    array[:, 0] += array[:, 1]
-    array[:, 0] *= 0.5
-    mid = np.copy(array[:, 0])
-    array[:, 0] -= array[:, 1]
-    side = np.copy(array[:, 0])
+    # Keep the original operation order. (L - R) / 2 can round differently from mid - R.
+    mid = array[:, 0] + array[:, 1]
+    mid *= 0.5
+    side = mid - array[:, 1]
     return mid, side
 
 
 def ms_to_lr(mid_array: np.ndarray, side_array: np.ndarray) -> np.ndarray:
-    return np.vstack((mid_array + side_array, mid_array - side_array)).T
+    # Preserve NumPy broadcasting for callers that pass a constant mid or side.
+    if np.ndim(mid_array) != 1 or np.shape(mid_array) != np.shape(side_array):
+        return np.vstack((mid_array + side_array, mid_array - side_array)).T
+
+    # Interleave the channels here to avoid a copy when writing the file.
+    result = np.empty((size(mid_array), 2), dtype=np.result_type(mid_array, side_array))
+    np.add(mid_array, side_array, out=result[:, 0])
+    np.subtract(mid_array, side_array, out=result[:, 1])
+    return result
 
 
 def unfold(array: np.ndarray, piece_size: int, divisions: int) -> np.ndarray:
@@ -109,7 +115,10 @@ def flip(array: np.ndarray) -> np.ndarray:
 
 
 def rectify(array: np.ndarray, threshold: float) -> np.ndarray:
-    rectified = np.abs(array).max(1)
+    # Comparing whole channels is faster than reducing each stereo frame separately.
+    rectified = np.abs(array[:, 0])
+    for channel in range(1, array.shape[1]):
+        np.maximum(rectified, np.abs(array[:, channel]), out=rectified)
     rectified[rectified <= threshold] = threshold
     rectified /= threshold
     return rectified

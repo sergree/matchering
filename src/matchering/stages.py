@@ -94,6 +94,7 @@ def __match_levels(
             ref_match_rms,
             *_,
         ) = analyze_levels(reference, f"reference_{i}", config)
+        del _ref_mid, _ref_side
         reference_mid_loudest_pieces_list.append(ref_mid_loudest_pieces)
         reference_side_loudest_pieces_list.append(ref_side_loudest_pieces)
         reference_match_rms_list.append(ref_match_rms)
@@ -130,9 +131,7 @@ def __match_levels(
     )
 
 
-def __match_frequencies(
-    target_mid: np.ndarray,
-    target_side: np.ndarray,
+def __match_firs(
     target_mid_loudest_pieces: np.ndarray,
     reference_mid_loudest_pieces_list: list,
     target_side_loudest_pieces: np.ndarray,
@@ -140,9 +139,6 @@ def __match_frequencies(
     reference_weights: list,
     config: Config,
 ) -> tuple[np.ndarray, np.ndarray]:
-    debug_line()
-    info(Code.INFO_MATCHING_FREQS)
-
     # Extract FIRs from each reference
     mid_firs = [
         get_fir(target_mid_loudest_pieces, ref_mid_loudest_pieces, "mid", config)
@@ -157,9 +153,7 @@ def __match_frequencies(
     mid_fir = sum(fir * weight for fir, weight in zip(mid_firs, reference_weights, strict=False))
     side_fir = sum(fir * weight for fir, weight in zip(side_firs, reference_weights, strict=False))
 
-    result, result_mid = convolve(target_mid, mid_fir, target_side, side_fir)
-
-    return result, result_mid
+    return mid_fir, side_fir
 
 
 def __correct_levels(
@@ -183,6 +177,8 @@ def __correct_levels(
 
         _, result_mid_clipped_match_rms = get_lpis_and_match_rms(clipped_rmses, clipped_average_rms)
 
+        # Release the clipped copy before the next iteration.
+        del result_mid_clipped
         _, result_mid, result = get_rms_c_and_amplify_pair(
             result_mid,
             result,
@@ -190,6 +186,7 @@ def __correct_levels(
             reference_match_rms,
             config.min_value,
             "result",
+            in_place=True,
         )
 
     return result
@@ -236,8 +233,37 @@ def main(
     reference_weights_levels: Sequence[float] | None = None,
     reference_weights_frequencies: Sequence[float] | None = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    return _main(
+        [target, reference],
+        config,
+        need_default=need_default,
+        need_no_limiter=need_no_limiter,
+        need_no_limiter_normalized=need_no_limiter_normalized,
+        reference_weights_levels=reference_weights_levels,
+        reference_weights_frequencies=reference_weights_frequencies,
+        keep_target=False,
+    )[:3]
+
+
+def _main(
+    inputs: list,
+    config: Config,
+    *,
+    need_default: bool,
+    need_no_limiter: bool,
+    need_no_limiter_normalized: bool,
+    reference_weights_levels: Sequence[float] | None,
+    reference_weights_frequencies: Sequence[float] | None,
+    keep_target: bool,
+) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    # Clear the caller's list so we can release the arrays after level matching.
+    # Only previews need the original target.
+    target, reference = inputs
+    del inputs[:]
+
     # Handle single reference or list of references
     references = [reference] if isinstance(reference, np.ndarray) else reference
+    del reference
 
     # Default weights: equal distribution
     if reference_weights_levels is None:
@@ -264,11 +290,15 @@ def main(
         reference_match_rms,
     ) = __match_levels(target, references, reference_weights_levels, config)
 
-    del target, references
+    if not keep_target:
+        del target
+    del references
 
-    result_no_limiter, result_no_limiter_mid = __match_frequencies(
-        target_mid,
-        target_side,
+    debug_line()
+    info(Code.INFO_MATCHING_FREQS)
+
+    # Release the loudest sections before convolution allocates its FFT buffers.
+    mid_fir, side_fir = __match_firs(
         target_mid_loudest_pieces,
         reference_mid_loudest_pieces_list,
         target_side_loudest_pieces,
@@ -276,15 +306,16 @@ def main(
         reference_weights_frequencies,
         config,
     )
-
     del (
-        target_mid,
-        target_side,
         target_mid_loudest_pieces,
         reference_mid_loudest_pieces_list,
         target_side_loudest_pieces,
         reference_side_loudest_pieces_list,
     )
+
+    result_no_limiter, result_no_limiter_mid = convolve(target_mid, mid_fir, target_side, side_fir)
+
+    del target_mid, target_side
 
     result_no_limiter = __correct_levels(
         result_no_limiter,
@@ -306,4 +337,4 @@ def main(
         config,
     )
 
-    return result, no_limiter, no_limiter_normalized
+    return result, no_limiter, no_limiter_normalized, target if keep_target else None

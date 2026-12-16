@@ -110,13 +110,18 @@ def get_rms_c_and_amplify_pair(
     reference_match_rms: float,
     epsilon: float,
     name: str,
+    in_place: bool = False,
 ) -> tuple[float, np.ndarray, np.ndarray]:
     name = name.upper()
     rms_coefficient = __calculate_rms_coefficient(array_main_match_rms, reference_match_rms, epsilon)
 
     debug(f"Modifying the amplitudes of the {name} audio...")
-    array_main = amplify(array_main, rms_coefficient)
-    array_additional = amplify(array_additional, rms_coefficient)
+    if in_place:
+        array_main *= rms_coefficient
+        array_additional *= rms_coefficient
+    else:
+        array_main = amplify(array_main, rms_coefficient)
+        array_additional = amplify(array_additional, rms_coefficient)
 
     return rms_coefficient, array_main, array_additional
 

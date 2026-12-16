@@ -36,8 +36,6 @@ def create_preview(
     debug_line()
     info(Code.INFO_MAKING_PREVIEWS)
 
-    target = clip(target, config.threshold)
-
     debug(
         f"The maximum duration of the preview is {config.preview_size / config.internal_sample_rate} seconds, "
         f"with the analysis step of {config.preview_analysis_step / config.internal_sample_rate} seconds"
@@ -46,12 +44,16 @@ def create_preview(
     target_pieces = strided_app_2d(target, config.preview_size, config.preview_analysis_step)
     result_pieces = strided_app_2d(result, config.preview_size, config.preview_analysis_step)
 
-    result_loudest_piece_idx = np.argmax(batch_rms_2d(result_pieces))
+    # Measure one window at a time so reshaping strided audio never copies all the overlapping windows.
+    result_loudest_piece_idx = np.argmax(
+        [batch_rms_2d(result_pieces[window][None]) for window in range(size(result_pieces))]
+    )
 
-    target_piece = target_pieces[result_loudest_piece_idx].copy()
+    # Clip only the selected window to avoid copying the entire target.
+    target_piece = clip(target_pieces[result_loudest_piece_idx], config.threshold)
     result_piece = result_pieces[result_loudest_piece_idx].copy()
 
-    del target, target_pieces, result_pieces
+    del target_pieces, result_pieces
 
     debug_sample_begin = config.preview_analysis_step * int(result_loudest_piece_idx)
     debug_sample_end = debug_sample_begin + size(result_piece)
