@@ -29,12 +29,27 @@ from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
 from .results import Result
 from .saver import save
-from .stages import _main
+from .stages import _run_stages
 from .stages import main as main
 from .utils import get_temp_folder
 
 _PathT = TypeVar("_PathT", bound=_FileInput)
 _Weights: TypeAlias = list[float] | list[int] | tuple[float, ...]
+
+
+def _validate_reference_weights(weights: object, reference_count: int) -> None:
+    if weights is None:
+        return
+    valid = isinstance(weights, (list, tuple)) and len(weights) == reference_count
+    if valid:
+        try:
+            total = sum(weights)
+            valid = all(math.isfinite(w) and w >= 0 for w in weights)
+            valid = valid and math.isfinite(total) and total > 0
+        except (TypeError, ValueError, OverflowError):
+            valid = False
+    if not valid:
+        raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
 
 
 def process(
@@ -65,21 +80,11 @@ def process(
     else:
         raise RuntimeError('"reference" must be a file name or a list of file names')
 
+    # Invalid weights take precedence over file errors
     for weights in (reference_weights_levels, reference_weights_frequencies):
-        if weights is None:
-            continue
-        valid = isinstance(weights, (list, tuple)) and len(weights) == len(references)
-        if valid:
-            try:
-                total = sum(weights)
-                valid = all(math.isfinite(w) and w >= 0 for w in weights)
-                valid = valid and math.isfinite(total) and total > 0
-            except (TypeError, ValueError, OverflowError):
-                valid = False
-        if not valid:
-            raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
+        _validate_reference_weights(weights, len(references))
 
-    # Get a temporary folder for converting mp3's
+    # FFmpeg uses this folder to decode files that SoundFile can't read
     temp_folder = config.temp_folder or get_temp_folder(results)
 
     # Load the target
@@ -97,7 +102,7 @@ def process(
         loaded_references.append(ref)
         if reference_sample_rate is None:
             reference_sample_rate = ref_sr
-        # A loop variable would keep the last reference in memory until process() returns.
+        # A loop variable would keep the last reference in memory until process() returns
         del ref
 
     # Analyze the target and the references together
@@ -116,16 +121,10 @@ def process(
     ):
         raise ModuleError(Code.ERROR_VALIDATION)
 
-    # Default weights: equal distribution
-    if reference_weights_levels is None:
-        reference_weights_levels = [1.0 / len(loaded_references)] * len(loaded_references)
-    if reference_weights_frequencies is None:
-        reference_weights_frequencies = [1.0 / len(loaded_references)] * len(loaded_references)
-
-    # Let _main release the audio arrays as soon as it finishes using them.
+    # Give _run_stages ownership of the audio arrays so it can free them early
     inputs = [loaded_target, loaded_references]
     del loaded_target, loaded_references
-    result, result_no_limiter, result_no_limiter_normalized, loaded_target = _main(
+    result, result_no_limiter, result_no_limiter_normalized, loaded_target = _run_stages(
         inputs,
         config,
         need_default=any(rr.use_limiter for rr in results),

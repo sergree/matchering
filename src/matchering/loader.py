@@ -36,7 +36,7 @@ def _decode_path(file: bytes) -> str | bytes:
     try:
         return os.fsdecode(file)
     except UnicodeDecodeError:
-        # Legacy bytes paths use the active Windows code page.
+        # Legacy bytes paths use the active Windows code page
         return file.decode("mbcs")
 
 

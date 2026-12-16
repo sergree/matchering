@@ -16,7 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-# Shared pieces of the regression stand: cases, expected files, thresholds.
+# Shared pieces of the regression stand: cases, expected files, thresholds
 
 import importlib
 import json

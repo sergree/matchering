@@ -97,7 +97,7 @@ def measure(
                 raise StandError(f"{label}, run {len(runs) + 1} of {repeat}: {reason}")
             runs.append(run)
             print(f"  {run['wall_s']} s, {run['peak_commit_gb']} GiB committed", flush=True)
-    # Use the run closest to the median for stage timings and all runs for memory peaks.
+    # Use the run closest to the median for stage timings and all runs for memory peaks
     median = statistics.median(run["wall_s"] for run in runs)
     middle = min(runs, key=lambda row: abs(row["wall_s"] - median))
     row = dict(middle)
