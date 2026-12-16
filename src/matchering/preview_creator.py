@@ -44,12 +44,12 @@ def create_preview(
     target_pieces = strided_app_2d(target, config.preview_size, config.preview_analysis_step)
     result_pieces = strided_app_2d(result, config.preview_size, config.preview_analysis_step)
 
-    # Measure one window at a time so reshaping strided audio never copies all the overlapping windows.
+    # Measure one window at a time so reshaping strided audio never copies all the overlapping windows
     result_loudest_piece_idx = np.argmax(
         [batch_rms_2d(result_pieces[window][None]) for window in range(size(result_pieces))]
     )
 
-    # Clip only the selected window to avoid copying the entire target.
+    # Clip only the selected window to avoid copying the entire target
     target_piece = clip(target_pieces[result_loudest_piece_idx], config.threshold)
     result_piece = result_pieces[result_loudest_piece_idx].copy()
 

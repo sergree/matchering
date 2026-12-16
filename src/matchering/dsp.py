@@ -58,11 +58,11 @@ def lr_to_ms(array: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def ms_to_lr(mid_array: np.ndarray, side_array: np.ndarray) -> np.ndarray:
-    # Preserve NumPy broadcasting for callers that pass a constant mid or side.
+    # Preserve NumPy broadcasting for callers that pass a constant mid or side
     if np.ndim(mid_array) != 1 or np.shape(mid_array) != np.shape(side_array):
         return np.vstack((mid_array + side_array, mid_array - side_array)).T
 
-    # Interleave the channels here to avoid a copy when writing the file.
+    # Interleave the channels here to avoid a copy when writing the file
     result = np.empty((size(mid_array), 2), dtype=np.result_type(mid_array, side_array))
     np.add(mid_array, side_array, out=result[:, 0])
     np.subtract(mid_array, side_array, out=result[:, 1])
@@ -115,7 +115,7 @@ def flip(array: np.ndarray) -> np.ndarray:
 
 
 def rectify(array: np.ndarray, threshold: float) -> np.ndarray:
-    # Comparing whole channels is faster than reducing each stereo frame separately.
+    # Comparing whole channels is faster than reducing each stereo frame separately
     rectified = np.abs(array[:, 0])
     for channel in range(1, array.shape[1]):
         np.maximum(rectified, np.abs(array[:, channel]), out=rectified)

@@ -82,7 +82,7 @@ def limit(array: np.ndarray, config: Config) -> np.ndarray:
         return array
 
     gain_hard_clip = flip(1.0 / rectified)
-    # Each float64 envelope takes about 300 MiB for 15 minutes at 44.1 kHz.
+    # Each float64 envelope takes about 300 MiB for 15 minutes at 44.1 kHz
     del rectified
     debug("Modifying the gain envelope: attack stage...")
     gain_attack, gain_hard_clip_slided = __process_attack(gain_hard_clip, config)
@@ -95,7 +95,7 @@ def limit(array: np.ndarray, config: Config) -> np.ndarray:
     gain = flip(max_mix(gain_hard_clip, gain_attack, gain_release))
     del gain_hard_clip, gain_attack, gain_release
 
-    # Applying gain per channel is faster on interleaved audio.
+    # Applying gain per channel is faster on interleaved audio
     limited = np.empty_like(array, dtype=np.result_type(array, gain))
     for channel in range(array.shape[1]):
         np.multiply(array[:, channel], gain, out=limited[:, channel])

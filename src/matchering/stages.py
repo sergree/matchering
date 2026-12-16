@@ -177,7 +177,7 @@ def __correct_levels(
 
         _, result_mid_clipped_match_rms = get_lpis_and_match_rms(clipped_rmses, clipped_average_rms)
 
-        # Release the clipped copy before the next iteration.
+        # Release the clipped copy before the next iteration
         del result_mid_clipped
         _, result_mid, result = get_rms_c_and_amplify_pair(
             result_mid,
@@ -233,7 +233,7 @@ def main(
     reference_weights_levels: Sequence[float] | None = None,
     reference_weights_frequencies: Sequence[float] | None = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
-    return _main(
+    return _run_stages(
         [target, reference],
         config,
         need_default=need_default,
@@ -245,7 +245,15 @@ def main(
     )[:3]
 
 
-def _main(
+def _normalize_weights(weights: Sequence[float] | None, reference_count: int) -> list[float]:
+    # Normalize the defaults too. Rounding can make their sum differ from 1.0.
+    if weights is None:
+        weights = [1.0 / reference_count] * reference_count
+    total = sum(weights)
+    return [weight / total for weight in weights]
+
+
+def _run_stages(
     inputs: list,
     config: Config,
     *,
@@ -265,17 +273,8 @@ def _main(
     references = [reference] if isinstance(reference, np.ndarray) else reference
     del reference
 
-    # Default weights: equal distribution
-    if reference_weights_levels is None:
-        reference_weights_levels = [1.0 / len(references)] * len(references)
-    if reference_weights_frequencies is None:
-        reference_weights_frequencies = [1.0 / len(references)] * len(references)
-
-    # Normalize weights to sum to 1.0
-    weights_sum = sum(reference_weights_levels)
-    reference_weights_levels = [w / weights_sum for w in reference_weights_levels]
-    weights_sum = sum(reference_weights_frequencies)
-    reference_weights_frequencies = [w / weights_sum for w in reference_weights_frequencies]
+    reference_weights_levels = _normalize_weights(reference_weights_levels, len(references))
+    reference_weights_frequencies = _normalize_weights(reference_weights_frequencies, len(references))
 
     (
         target_mid,
@@ -297,7 +296,7 @@ def _main(
     debug_line()
     info(Code.INFO_MATCHING_FREQS)
 
-    # Release the loudest sections before convolution allocates its FFT buffers.
+    # Release the loudest sections before convolution allocates its FFT buffers
     mid_fir, side_fir = __match_firs(
         target_mid_loudest_pieces,
         reference_mid_loudest_pieces_list,

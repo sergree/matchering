@@ -44,7 +44,7 @@ class CheckError(Exception):
 
 
 class StrictLoader(yaml.SafeLoader):
-    # PyYAML silently keeps the last of two equal keys; two "version" keys are a mistake.
+    # PyYAML silently keeps the last of two equal keys; two "version" keys are a mistake
     def construct_mapping(self, node, deep=False):
         seen = []
         for key_node, _ in node.value:
@@ -64,7 +64,7 @@ def file_version(path: Path, suffix: str) -> str:
 
 
 def archives(dist: Path) -> tuple[Path, Path]:
-    # uv leaves a .gitignore in dist; hidden files are never uploaded.
+    # uv leaves a .gitignore in dist; hidden files are never uploaded
     inside = sorted(path.name for path in dist.iterdir() if not path.name.startswith("."))
     wheels = [name for name in inside if name.endswith(".whl")]
     sdists = [name for name in inside if name.endswith(".tar.gz")]

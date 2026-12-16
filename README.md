@@ -11,10 +11,10 @@ In progress...
 
 TODO: Update:
 
-- CI .github/workflows/pythonpublish.yml
 - Examples
 - DOCKER.md
 - LOG_CODES.md (move to the docs)
 - PRESS.md
 - SUPPORTERS.md
 - Landing page
+- This file

@@ -29,7 +29,7 @@ from matchering import Config, Result
 from matchering.limiter import limit
 from matchering.log import Code, ModuleError
 from matchering.stage_helpers import get_rms_c_and_amplify_pair
-from matchering.stages import _main, main
+from matchering.stages import _normalize_weights, _run_stages, main
 
 SAMPLE_RATE = 44100
 TARGET_SAMPLES = 132300
@@ -158,7 +158,7 @@ def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path)
     window, step, margin = settings.preview_size, settings.preview_analysis_step, settings.preview_fade_size
     starts = range(0, result.shape[0] - window + 1, step)
     loudest = max(starts, key=lambda start: np.mean(np.square(result[start : start + window])))
-    # Compare the samples between the fades.
+    # Compare the samples between the fades
     middle = slice(margin, window - margin)
     assert np.array_equal(read(result_preview)[0][middle], result[loudest + margin : loudest + window - margin])
     original = read(target)[0]
@@ -243,11 +243,11 @@ def test_stages_take_the_inputs_and_give_the_target_back_for_a_preview(audio) ->
         "reference_weights_frequencies": None,
     }
     inputs = [target, references]
-    taken = _main(inputs, config, keep_target=False, **needs)
+    taken = _run_stages(inputs, config, keep_target=False, **needs)
     assert inputs == []
     assert taken[3] is None
     inputs = [target, references]
-    kept = _main(inputs, config, keep_target=True, **needs)
+    kept = _run_stages(inputs, config, keep_target=True, **needs)
     assert inputs == []
     assert kept[3] is target
     expected = main(target, references[0], config, True, True, True)
@@ -273,7 +273,7 @@ def test_rms_correction_in_place_gives_the_same_values() -> None:
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_limiter_applies_the_same_gain_to_every_channel(channels, dtype) -> None:
     mono = np.random.default_rng(42).standard_normal(SAMPLE_RATE).astype(dtype)
-    # Identical samples have the same gain envelope regardless of the channel count.
+    # Identical samples have the same gain envelope regardless of the channel count
     stereo = np.column_stack((mono, mono))
     expected = limit(stereo, Config())[:, 0]
     audio = np.repeat(mono[:, None], channels, axis=1)
@@ -319,6 +319,25 @@ def test_one_reference_can_be_selected_by_weights(audio, tmp_path) -> None:
     assert np.array_equal(read(selected)[0], read(alone)[0])
 
 
+def test_repeating_a_reference_with_default_weights_preserves_the_output(audio, tmp_path) -> None:
+    doubled = tmp_path / "doubled.wav"
+    alone = tmp_path / "alone.wav"
+    matchering.process(
+        str(audio.target), [str(audio.reference), str(audio.reference)], [matchering.pcm16(str(doubled))]
+    )
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(alone))])
+    assert np.array_equal(read(doubled)[0], read(alone)[0])
+
+
+def test_weights_are_normalized_and_equal_by_default() -> None:
+    assert _normalize_weights([1, 3], 2) == [0.25, 0.75]
+    assert _normalize_weights(None, 4) == [0.25, 0.25, 0.25, 0.25]
+
+    # With 49 references, the default weights don't add up to exactly 1.0
+    defaults = [1.0 / 49] * 49
+    assert _normalize_weights(None, 49) == _normalize_weights(defaults, 49)
+
+
 BAD_WEIGHTS = [
     pytest.param([1.0], id="wrong-length"),
     pytest.param([0.0, 0.0], id="zero-sum"),
@@ -337,8 +356,10 @@ WEIGHT_ARGUMENTS = ["reference_weights_levels", "reference_weights_frequencies"]
 def test_bad_reference_weights_are_reported_before_loading(audio, tmp_path, argument: str, weights: Any) -> None:
     result = tmp_path / "result.wav"
     references = [str(audio.reference), str(audio.other_reference)]
+    # Loading the missing target first would raise error 4001 instead of 4105
+    missing_target = str(audio.folder / "missing.wav")
     with pytest.raises(ModuleError) as caught:
-        matchering.process(str(audio.target), references, [matchering.pcm16(str(result))], **{argument: weights})
+        matchering.process(missing_target, references, [matchering.pcm16(str(result))], **{argument: weights})
     assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_WEIGHTS.value}: ")
     assert not result.exists()
 

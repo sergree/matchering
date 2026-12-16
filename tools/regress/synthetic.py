@@ -469,7 +469,7 @@ def main() -> int:
         return 0
     problems, notes = verify(folder, MANIFEST)
     if problems and not args.force:
-        # One broken file is enough to doubt them all: build everything again and ask once more.
+        # One broken file is enough to doubt them all: build everything again and ask once more
         print("synthetic audio does not match the manifest, regenerating...")
         generate(folder)
         problems, notes = verify(folder, MANIFEST)
