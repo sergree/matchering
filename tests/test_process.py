@@ -25,10 +25,12 @@ import pytest
 import soundfile as sf
 
 import matchering
+import matchering.stages
 from matchering import Config, Result
 from matchering.limiter import limit
 from matchering.log import Code, ModuleError
-from matchering.stage_helpers import get_rms_c_and_amplify_pair
+from matchering.stage_helpers import analyze_levels, get_rms_c_and_amplify_pair, normalize_reference
+from matchering.stage_helpers.match_frequencies import average_fft
 from matchering.stages import _normalize_weights, _run_stages, main
 
 SAMPLE_RATE = 44100
@@ -239,8 +241,8 @@ def test_stages_take_the_inputs_and_give_the_target_back_for_a_preview(audio) ->
         "need_default": True,
         "need_no_limiter": True,
         "need_no_limiter_normalized": True,
-        "reference_weights_levels": None,
-        "reference_weights_frequencies": None,
+        "reference_weights_levels": [1.0],
+        "reference_weights_frequencies": [1.0],
     }
     inputs = [target, references]
     taken = _run_stages(inputs, config, keep_target=False, **needs)
@@ -302,6 +304,35 @@ def test_result_folder_is_created(audio, tmp_path) -> None:
     result = tmp_path / "new" / "folder" / "result.wav"
     matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(result))])
     assert result.is_file()
+
+
+def test_the_eq_is_made_from_the_amplified_loudest_pieces(audio, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = Config()
+    target, sample_rate = matchering.load(audio.target, "target", str(tmp_path))
+    target, _ = matchering.check(target, sample_rate, config, "target")
+    reference, _ = matchering.load(audio.reference, "reference", str(tmp_path))
+    reference, _ = matchering.check(reference, sample_rate, config, "reference")
+    reference, _ = normalize_reference(reference, config)
+    _, _, target_mid_loudest, target_side_loudest, target_rms, *_ = analyze_levels(target, "target", config)
+    _, _, mid_loudest, side_loudest, reference_rms, *_ = analyze_levels(reference, "reference", config)
+    gain = reference_rms / max(config.min_value, target_rms)
+
+    seen: list[tuple[str, np.ndarray, np.ndarray]] = []
+    get_fir = matchering.stages.get_fir
+
+    def spy(target_pieces: np.ndarray, reference_fft: np.ndarray, name: str, config: Config) -> np.ndarray:
+        seen.append((name, target_pieces.copy(), reference_fft.copy()))
+        return get_fir(target_pieces, reference_fft, name, config)
+
+    monkeypatch.setattr(matchering.stages, "get_fir", spy)
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(tmp_path / "result.wav"))])
+
+    # Mid and side pieces are moved to the reference level before the spectra are compared
+    assert [name for name, _, _ in seen] == ["mid", "side"]
+    np.testing.assert_array_equal(seen[0][1], target_mid_loudest * gain)
+    np.testing.assert_array_equal(seen[1][1], target_side_loudest * gain)
+    np.testing.assert_array_equal(seen[0][2], average_fft(mid_loudest, sample_rate, config.fft_size))
+    np.testing.assert_array_equal(seen[1][2], average_fft(side_loudest, sample_rate, config.fft_size))
 
 
 def test_one_reference_can_be_selected_by_weights(audio, tmp_path) -> None:
@@ -402,9 +433,11 @@ def test_process_reports_the_error_code(
 
 
 def test_empty_reference_list_is_reported(audio, tmp_path) -> None:
+    result = tmp_path / "result.wav"
     with pytest.raises(ModuleError) as caught:
-        matchering.process(str(audio.target), [], [matchering.pcm16(str(tmp_path / "result.wav"))])
-    assert str(caught.value).startswith(f"{Code.ERROR_VALIDATION.value}: ")
+        matchering.process(str(audio.target), [], [matchering.pcm16(str(result))])
+    assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_IS_MISSING.value}: ")
+    assert not result.exists()
 
 
 def test_same_files_are_allowed_on_request(audio, tmp_path) -> None:

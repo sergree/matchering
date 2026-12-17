@@ -16,12 +16,23 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+from dataclasses import dataclass, field
+
 import numpy as np
 
 from ..defaults import Config
 from ..dsp import amplify, batch_rms, lr_to_ms, normalize, rms, size, unfold
-from ..log import debug
+from ..log import Code, ModuleError, debug
 from ..utils import to_db
+from .match_frequencies import average_fft
+
+
+@dataclass(frozen=True, eq=False)
+class ReferenceAnalysis:
+    final_amplitude_coefficient: float
+    match_rms: float
+    mid_average_fft: np.ndarray = field(repr=False)
+    side_average_fft: np.ndarray = field(repr=False)
 
 
 def normalize_reference(reference: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
@@ -42,6 +53,33 @@ def normalize_reference(reference: np.ndarray, config: Config) -> tuple[np.ndarr
     return reference, final_amplitude_coefficient
 
 
+def analyze_reference(reference: np.ndarray, name: str, config: Config) -> ReferenceAnalysis:
+    normalized, final_amplitude_coefficient = normalize_reference(reference, config)
+    del reference
+
+    match_rms, mid_average_fft, side_average_fft = measure_reference(normalized, name, config)
+
+    return ReferenceAnalysis(final_amplitude_coefficient, match_rms, mid_average_fft, side_average_fft)
+
+
+def measure_reference(normalized: np.ndarray, name: str, config: Config) -> tuple[float, np.ndarray, np.ndarray]:
+    (
+        _ref_mid,
+        _ref_side,
+        ref_mid_loudest_pieces,
+        ref_side_loudest_pieces,
+        ref_match_rms,
+        *_,
+    ) = analyze_levels(normalized, name, config)
+    # The spectra need only the loud pieces, and a caller that let go of the array frees it here
+    del normalized, _ref_mid, _ref_side
+
+    mid_average_fft = average_fft(ref_mid_loudest_pieces, config.internal_sample_rate, config.fft_size)
+    side_average_fft = average_fft(ref_side_loudest_pieces, config.internal_sample_rate, config.fft_size)
+
+    return ref_match_rms, mid_average_fft, side_average_fft
+
+
 def __calculate_piece_sizes(
     array: np.ndarray, max_piece_size: float, name: str, sample_rate: int
 ) -> tuple[int, int, int]:
@@ -60,7 +98,8 @@ def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> tuple[tuple
 
     loudest_rmses = rmses[loudest_piece_idxs]
     match_rms = rms(loudest_rmses)
-    debug(f"The current average RMS value in the loudest pieces is {to_db(match_rms)}")
+    if match_rms > 0:
+        debug(f"The current average RMS value in the loudest pieces is {to_db(match_rms)}")
 
     return loudest_piece_idxs, match_rms
 
@@ -72,10 +111,11 @@ def __extract_loudest_pieces(
     unfolded_side: np.ndarray,
     name: str,
 ) -> tuple[np.ndarray, np.ndarray, float]:
-    debug(
-        f"Extracting the loudest pieces of the {name} audio "
-        f"with the RMS value more than average {to_db(average_rms)}..."
-    )
+    if average_rms > 0:
+        debug(
+            f"Extracting the loudest pieces of the {name} audio "
+            f"with the RMS value more than average {to_db(average_rms)}..."
+        )
     loudest_piece_idxs, match_rms = get_lpis_and_match_rms(rmses, average_rms)
 
     mid_loudest_pieces = unfolded_mid[loudest_piece_idxs]
@@ -142,6 +182,13 @@ def analyze_levels(
     mid_loudest_pieces, side_loudest_pieces, match_rms = __extract_loudest_pieces(
         rmses, average_rms, unfolded_mid, unfolded_side, name
     )
+
+    # Levels are matched by the mono mix, so silence and channels that cancel leave nothing to match
+    if match_rms == 0:
+        if name == "TARGET":
+            raise ModuleError(Code.ERROR_TARGET_HAS_NO_SIGNAL)
+        if name != "RESULT":
+            raise ModuleError(Code.ERROR_REFERENCE_HAS_NO_SIGNAL)
 
     return (
         mid,

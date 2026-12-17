@@ -16,15 +16,18 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 import soundfile as sf
 
 import matchering
+import matchering.core
 
 SAMPLE_RATE = 44100
 
@@ -105,6 +108,42 @@ def audio(tmp_path_factory: pytest.TempPathFactory) -> Audio:
     )
     files.broken.write_text("this is not audio")
     return files
+
+
+class Studio:
+    """The results of process() calls in a test folder, kept as float64 arrays."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+        self.arrays: list[tuple[str, np.ndarray]] = []
+
+    def master(
+        self, target: Path, reference: Any, file: str, config: matchering.Config | None = None, **weights: Any
+    ) -> Path:
+        matchering.process(str(target), reference, [matchering.pcm16(str(self.folder / file))], config, **weights)
+        return self.folder / file
+
+    def of(self, file: str) -> np.ndarray:
+        # The latest call wins when a test writes the same file name twice
+        return next(array for name, array in reversed(self.arrays) if name == file)
+
+    def assert_same(self, left: str, right: str) -> None:
+        assert np.array_equal(self.of(left), self.of(right))
+        assert (self.folder / left).read_bytes() == (self.folder / right).read_bytes()
+
+
+@pytest.fixture
+def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Studio:
+    # PCM_16 and FLOAT files round the samples, so the arrays are compared before they are written
+    place = Studio(tmp_path)
+    save = matchering.core.save
+
+    def spy(file: Any, result: np.ndarray, sample_rate: int, subtype: str, name: str = "result") -> None:
+        place.arrays.append((os.path.basename(os.fspath(file)), np.array(result, copy=True)))
+        save(file, result, sample_rate, subtype, name)
+
+    monkeypatch.setattr(matchering.core, "save", spy)
+    return place
 
 
 @dataclass

@@ -176,7 +176,11 @@ def test_bytes_path_in_the_windows_code_page(audio, tmp_path, monkeypatch: pytes
     assert np.array_equal(sound, sf.read(target, always_2d=True)[0])
     from_system_bytes, _ = matchering.load(os.fsencode(target), "target", str(tmp_path))
     assert np.array_equal(from_system_bytes, sound)
+    profile_name = name.removesuffix(b".wav") + b".mgprofile"
+    matchering.analyze(reference).save(profile_name.decode("mbcs"))
+    from_profile = process_to(name, profile_name, tmp_path / "profile.wav")
     actual = process_to(name, b"reference.wav", tmp_path / "actual.wav")
+    assert np.array_equal(from_profile, actual)
     expected = process_to(str(target), str(reference), tmp_path / "expected.wav")
     assert np.array_equal(actual, expected)
 
@@ -224,6 +228,9 @@ REJECTED_REFERENCES = [
 
 
 @pytest.mark.parametrize("value", REJECTED_REFERENCES)
-def test_other_reference_values_are_rejected(audio, value: Any) -> None:
-    with pytest.raises(RuntimeError, match='"reference" must be a file name or a list of file names'):
-        matchering.process(str(audio.target), value, [matchering.pcm16("unused.wav")])
+def test_other_reference_values_are_rejected(audio, tmp_path, value: Any) -> None:
+    result = tmp_path / "result.wav"
+    with pytest.raises(ModuleError) as caught:
+        matchering.process(str(audio.target), value, [matchering.pcm16(str(result))])
+    assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_IS_MISSING.value}: ")
+    assert not result.exists()

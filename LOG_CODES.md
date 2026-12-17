@@ -43,10 +43,15 @@ This is done for the convenience of connecting this module to various backends. 
 4003|The track length is too small in the TARGET file
 4004|The number of channels exceeded in the TARGET file
 4005|The TARGET and REFERENCE files are the same. They must be different so that Matchering makes sense
+4006|The TARGET has no usable signal when mixed to mono
 4101|Audio stream error in the REFERENCE file
 4102|Track length is exceeded in the REFERENCE file
 4103|The track length is too small in the REFERENCE file
 4104|The number of channels exceeded in the REFERENCE file
 4105|Invalid reference weights. Use one non-negative weight per reference, with a positive sum
+4106|Missing or invalid REFERENCE. Use audio files for analyze() and audio files or profiles for process()
+4107|The REFERENCE profile is missing, invalid, or in an unsupported format
+4108|The REFERENCE profile uses a different sample rate or FFT size
+4109|The REFERENCE has no usable signal when mixed to mono
 4201|Unknown error
 4202|Validation failed! Please let the developers know about this error!

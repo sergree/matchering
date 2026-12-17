@@ -121,6 +121,19 @@ def test_quiet_leaves_errors_only(audio, tmp_path: Path) -> None:
     assert out.splitlines() == [f"error 4003: The track length is too small in the TARGET file: {audio.tiny}"]
 
 
+def test_track_without_a_mono_signal_names_the_code_and_the_file(audio, tmp_path: Path) -> None:
+    silent = tmp_path / "silent.wav"
+    data, sample_rate = sf.read(audio.target, always_2d=True)
+    sf.write(silent, np.zeros_like(data), sample_rate, subtype="FLOAT")
+
+    code, out = run(silent, audio.reference, tmp_path / "a.wav", "-q")
+    assert code == 1
+    assert out.splitlines() == [f"error 4006: The TARGET has no usable signal when mixed to mono: {silent}"]
+    code, out = run(audio.target, silent, tmp_path / "b.wav", "-q")
+    assert code == 1
+    assert out.splitlines() == [f"error 4109: The REFERENCE has no usable signal when mixed to mono: {silent}"]
+
+
 def test_library_error_names_the_code_the_file_and_the_limit(
     audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -163,6 +176,7 @@ def test_ffmpeg_hint_needs_a_missing_ffmpeg_on_the_decoding_path(
 
 
 @pytest.mark.ffmpeg
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not installed")
 def test_no_install_hint_when_ffmpeg_cannot_decode_the_file(audio, tmp_path: Path) -> None:
     code, out = run(audio.broken, audio.reference, tmp_path / "a.wav")
     assert code == 1
