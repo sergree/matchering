@@ -23,10 +23,10 @@ from scipy import interpolate, signal
 
 from ..defaults import Config
 from ..dsp import ms_to_lr, smooth_lowess
-from ..log import debug
+from ..log import Code, ModuleError, debug
 
 
-def __average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
+def average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
     *_, specs = signal.stft(
         loudest_pieces,
         sample_rate,
@@ -70,17 +70,30 @@ def __smooth_exponentially(matching_fft: np.ndarray, config: Config) -> np.ndarr
 
 def get_fir(
     target_loudest_pieces: np.ndarray,
-    reference_loudest_pieces: np.ndarray,
+    reference_average_fft: np.ndarray,
     name: str,
     config: Config,
 ) -> np.ndarray:
     debug(f"Calculating the {name} FIR for the matching EQ...")
 
-    target_average_fft = __average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
-    reference_average_fft = __average_fft(reference_loudest_pieces, config.internal_sample_rate, config.fft_size)
+    target_average_fft = average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
+    if name == "mid":
+        # The signal can fall entirely outside the FFT windows
+        if not target_average_fft.any():
+            raise ModuleError(Code.ERROR_TARGET_HAS_NO_SIGNAL)
+        if not reference_average_fft.any():
+            raise ModuleError(Code.ERROR_REFERENCE_HAS_NO_SIGNAL)
 
     np.maximum(config.min_value, target_average_fft, out=target_average_fft)
     matching_fft = reference_average_fft / target_average_fft
+    if config.eq_strength != 1.0:
+        # In decibels a weaker curve lies between 0 dB and the full one
+        # Fade the target's side signal out gradually for mono references.
+        # Raising zero to any positive power would collapse stereo immediately.
+        if not reference_average_fft.any():
+            matching_fft.fill(1.0 - config.eq_strength)
+        else:
+            np.power(matching_fft, config.eq_strength, out=matching_fft)
 
     matching_fft_filtered = __smooth_exponentially(matching_fft, config)
 

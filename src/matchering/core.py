@@ -16,10 +16,14 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import importlib.metadata
 import math
 import os
-from collections.abc import Sequence
-from typing import TypeAlias, TypeVar
+import sys
+import tempfile
+from collections.abc import Callable, Sequence
+from operator import attrgetter
+from typing import TypeAlias, TypeVar, cast
 
 from .checker import check, check_equality
 from .defaults import Config
@@ -27,13 +31,18 @@ from .dsp import channel_count, size
 from .loader import _FileInput, load
 from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
+from .profile import PROFILE_EXTENSION, Profile
 from .results import Result
 from .saver import save
-from .stages import _run_stages
+from .stage_helpers import analyze_reference
+from .stages import _normalize_weights, _run_stages
 from .stages import main as main
 from .utils import get_temp_folder
 
-_PathT = TypeVar("_PathT", bound=_FileInput)
+_Reference: TypeAlias = _FileInput | Profile
+_RefT = TypeVar("_RefT", bound=_Reference)
+_FileT = TypeVar("_FileT", bound=_FileInput)
+_ProfileFile: TypeAlias = str | os.PathLike[str] | bytes
 _Weights: TypeAlias = list[float] | list[int] | tuple[float, ...]
 
 
@@ -52,9 +61,113 @@ def _validate_reference_weights(weights: object, reference_count: int) -> None:
         raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
 
 
+def _reference_list(reference: object, profiles: bool) -> list[_Reference]:
+    references = reference if isinstance(reference, list) else [reference]
+    if not references:
+        raise ModuleError(Code.ERROR_REFERENCE_IS_MISSING)
+    for source in references:
+        if isinstance(source, Profile) or _is_profile(source):
+            if not profiles:
+                raise ModuleError(Code.ERROR_REFERENCE_IS_MISSING)
+        elif not isinstance(source, (str, os.PathLike, bytes)) and not hasattr(source, "read"):
+            raise ModuleError(Code.ERROR_REFERENCE_IS_MISSING)
+    return cast("list[_Reference]", references)
+
+
+def _is_profile(source: object) -> bool:
+    if isinstance(source, bytes):
+        return source.lower().endswith(PROFILE_EXTENSION.encode())
+    return isinstance(source, (str, os.PathLike)) and os.fsdecode(source).lower().endswith(PROFILE_EXTENSION)
+
+
+def _load_profile(source: Profile | _ProfileFile, index: int, config: Config) -> Profile:
+    if isinstance(source, Profile):
+        profile = source
+    else:
+        debug(f"Loading the REFERENCE_{index} profile: '{source}'...")
+        profile = Profile.load(source)
+    if profile.internal_sample_rate != config.internal_sample_rate or profile.fft_size != config.fft_size:
+        debug(
+            f"The profile was made for {profile.internal_sample_rate} Hz and fft_size {profile.fft_size}, "
+            f"the settings are {config.internal_sample_rate} Hz and fft_size {config.fft_size}"
+        )
+        raise ModuleError(Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH)
+    # A finite value in a JSON file can still overflow when squared or divided during processing
+    max_rms = math.sqrt(sys.float_info.max)
+    max_bin = sys.float_info.max * config.min_value
+    for analysis in profile.analyses:
+        if (
+            analysis.match_rms > max_rms
+            or analysis.mid_average_fft.max() > max_bin
+            or analysis.side_average_fft.max() > max_bin
+        ):
+            raise ModuleError(Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED)
+    return profile
+
+
+def _final_weights(
+    weights: _Weights | None, profiles: Sequence[Profile | None], own: Callable[[Profile], tuple[float, ...] | None]
+) -> list[float]:
+    # Split each profile's weight among its tracks using the weights stored in the profile
+    final = []
+    for profile, weight in zip(profiles, _normalize_weights(weights, len(profiles)), strict=True):
+        if profile is None:
+            final.append(weight)
+        else:
+            final.extend(weight * item for item in _normalize_weights(own(profile), len(profile.analyses)))
+    return final
+
+
+def analyze(
+    reference: _FileT | list[_FileT],
+    config: Config | None = None,
+    reference_weights_levels: _Weights | None = None,
+    reference_weights_frequencies: _Weights | None = None,
+) -> Profile:
+    if config is None:
+        config = Config()
+
+    debug_line()
+    info(Code.INFO_LOADING)
+
+    sources = cast("list[_FileInput]", _reference_list(reference, profiles=False))
+
+    # Invalid weights take precedence over file errors
+    for weights in (reference_weights_levels, reference_weights_frequencies):
+        _validate_reference_weights(weights, len(sources))
+
+    # FFmpeg uses this folder to decode files that SoundFile can't read
+    temp_folder = config.temp_folder or tempfile.gettempdir()
+
+    analyses = []
+    for i, source in enumerate(sources):
+        array, sample_rate = load(source, f"reference_{i}", temp_folder)
+        array, sample_rate = check(array, sample_rate, config, f"reference_{i}")
+        if not (channel_count(array) == 2 and size(array) > config.fft_size):
+            raise ModuleError(Code.ERROR_VALIDATION)
+        analyses.append(analyze_reference(array, f"reference_{i}", config))
+
+    levels = None if reference_weights_levels is None else tuple(reference_weights_levels)
+    frequencies = None if reference_weights_frequencies is None else tuple(reference_weights_frequencies)
+
+    profile = Profile(
+        tuple(analyses),
+        levels,
+        frequencies,
+        config.internal_sample_rate,
+        config.fft_size,
+        config.max_piece_size,
+        config.threshold,
+        importlib.metadata.version("matchering"),
+    )
+    debug_line()
+    info(Code.INFO_COMPLETED)
+    return profile
+
+
 def process(
     target: _FileInput,
-    reference: _FileInput | list[_PathT],
+    reference: _Reference | list[_RefT],
     results: Sequence[Result],
     config: Config | None = None,
     preview_target: Result | None = None,
@@ -72,17 +185,11 @@ def process(
     if not results:
         raise RuntimeError("The result list is empty")
 
-    # A single reference takes the same inputs as the target, a file object included
-    if isinstance(reference, list):
-        references = reference
-    elif isinstance(reference, (str, os.PathLike, bytes)) or hasattr(reference, "read"):
-        references = [reference]
-    else:
-        raise RuntimeError('"reference" must be a file name or a list of file names')
+    sources = _reference_list(reference, profiles=True)
 
     # Invalid weights take precedence over file errors
     for weights in (reference_weights_levels, reference_weights_frequencies):
-        _validate_reference_weights(weights, len(references))
+        _validate_reference_weights(weights, len(sources))
 
     # FFmpeg uses this folder to decode files that SoundFile can't read
     temp_folder = config.temp_folder or get_temp_folder(results)
@@ -92,13 +199,22 @@ def process(
     # Analyze the target
     loaded_target, target_sample_rate = check(loaded_target, target_sample_rate, config, "target")
 
-    # Load all references
+    # Load all references: an analysis for a profile, the audio for a track
+    references = []
     loaded_references = []
+    profiles: list[Profile | None] = []
     reference_sample_rate = None
-    for i, reference_path in enumerate(references):
-        ref, ref_sr = load(reference_path, f"reference_{i}", temp_folder)
+    for i, source in enumerate(sources):
+        if isinstance(source, Profile) or _is_profile(source):
+            profile = _load_profile(cast("Profile | _ProfileFile", source), i, config)
+            profiles.append(profile)
+            references.extend(profile.analyses)
+            continue
+        profiles.append(None)
+        ref, ref_sr = load(source, f"reference_{i}", temp_folder)
         # Analyze the reference
         ref, ref_sr = check(ref, ref_sr, config, f"reference_{i}")
+        references.append(ref)
         loaded_references.append(ref)
         if reference_sample_rate is None:
             reference_sample_rate = ref_sr
@@ -112,26 +228,31 @@ def process(
             del loaded_reference
 
     # Validation of the most important conditions
-    if (
-        not (target_sample_rate == reference_sample_rate == config.internal_sample_rate)
-        or not (channel_count(loaded_target) == 2)
-        or not all(channel_count(ref) == 2 for ref in loaded_references)
-        or not (size(loaded_target) > config.fft_size)
-        or not all(size(ref) > config.fft_size for ref in loaded_references)
-    ):
+    valid = target_sample_rate == config.internal_sample_rate
+    if loaded_references:
+        valid = valid and reference_sample_rate == config.internal_sample_rate
+    valid = valid and all(
+        channel_count(ref) == 2 and size(ref) > config.fft_size for ref in [loaded_target, *loaded_references]
+    )
+    if not valid:
         raise ModuleError(Code.ERROR_VALIDATION)
 
+    weights_levels = _final_weights(reference_weights_levels, profiles, attrgetter("reference_weights_levels"))
+    weights_frequencies = _final_weights(
+        reference_weights_frequencies, profiles, attrgetter("reference_weights_frequencies")
+    )
+
     # Give _run_stages ownership of the audio arrays so it can free them early
-    inputs = [loaded_target, loaded_references]
-    del loaded_target, loaded_references
+    inputs = [loaded_target, references]
+    del loaded_target, references, loaded_references
     result, result_no_limiter, result_no_limiter_normalized, loaded_target = _run_stages(
         inputs,
         config,
         need_default=any(rr.use_limiter for rr in results),
         need_no_limiter=any(not rr.use_limiter and not rr.normalize for rr in results),
         need_no_limiter_normalized=any(not rr.use_limiter and rr.normalize for rr in results),
-        reference_weights_levels=reference_weights_levels,
-        reference_weights_frequencies=reference_weights_frequencies,
+        reference_weights_levels=weights_levels,
+        reference_weights_frequencies=weights_frequencies,
         keep_target=bool(preview_target or preview_result),
     )
 

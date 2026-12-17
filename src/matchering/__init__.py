@@ -12,6 +12,7 @@ Audio Matching and Mastering Python Library
 import importlib.metadata
 
 from .checker import check as check
+from .core import analyze as analyze
 from .core import process as process
 from .defaults import Config as Config
 from .defaults import ConfigError as ConfigError
@@ -20,6 +21,7 @@ from .loader import load as load
 from .log import Code as Code
 from .log import ModuleError as ModuleError
 from .log.handlers import set_handlers as log
+from .profile import Profile as Profile
 from .results import Result as Result
 from .results import pcm16 as pcm16
 from .results import pcm24 as pcm24

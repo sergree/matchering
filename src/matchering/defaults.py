@@ -89,6 +89,7 @@ class Config:
         preview_fade_coefficient: float = 8,
         temp_folder: str | None = None,
         limiter: LimiterConfig | None = None,
+        eq_strength: float = 1.0,
     ):
         if limiter is None:
             limiter = LimiterConfig()
@@ -172,3 +173,7 @@ class Config:
 
         _check(isinstance(limiter, LimiterConfig), '"limiter" must be a LimiterConfig')
         self.limiter = limiter
+
+        # NaN fails both comparisons
+        _check(0 <= eq_strength <= 1, '"eq_strength" must be between 0 and 1')
+        self.eq_strength = eq_strength

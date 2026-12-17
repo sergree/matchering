@@ -60,12 +60,18 @@ __en = {
     Code.ERROR_TARGET_NUM_OF_CHANNELS_IS_EXCEEDED: "The number of channels exceeded in the TARGET file",
     Code.ERROR_TARGET_EQUALS_REFERENCE: "The TARGET and REFERENCE files are the same. "
     "They must be different so that Matchering makes sense",
+    Code.ERROR_TARGET_HAS_NO_SIGNAL: "The TARGET has no usable signal when mixed to mono",
     Code.ERROR_REFERENCE_LOADING: "Audio stream error in the REFERENCE file",
     Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED: "Track length is exceeded in the REFERENCE file",
     Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL: "The track length is too small in the REFERENCE file",
     Code.ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED: "The number of channels exceeded in the REFERENCE file",
     Code.ERROR_REFERENCE_WEIGHTS: "Invalid reference weights. "
     "Use one non-negative weight per reference, with a positive sum",
+    Code.ERROR_REFERENCE_IS_MISSING: "Missing or invalid REFERENCE. "
+    "Use audio files for analyze() and audio files or profiles for process()",
+    Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED: "The REFERENCE profile is missing, invalid, or in an unsupported format",
+    Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH: "The REFERENCE profile uses a different sample rate or FFT size",
+    Code.ERROR_REFERENCE_HAS_NO_SIGNAL: "The REFERENCE has no usable signal when mixed to mono",
     Code.ERROR_UNKNOWN: "Unknown error",
     Code.ERROR_VALIDATION: "Validation failed! Please let the developers know about this error!",
 }

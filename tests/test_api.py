@@ -29,7 +29,9 @@ from matchering import (
     ConfigError,
     LimiterConfig,
     ModuleError,
+    Profile,
     Result,
+    analyze,
     check,
     load,
     log,
@@ -45,7 +47,9 @@ PUBLIC_NAMES = [
     "ConfigError",
     "LimiterConfig",
     "ModuleError",
+    "Profile",
     "Result",
+    "analyze",
     "check",
     "load",
     "log",
@@ -94,6 +98,16 @@ SIGNATURES = [
             ("reference_weights_frequencies", None),
         ],
         id="process",
+    ),
+    pytest.param(
+        analyze,
+        [
+            ("reference", EMPTY),
+            ("config", None),
+            ("reference_weights_levels", None),
+            ("reference_weights_frequencies", None),
+        ],
+        id="analyze",
     ),
     pytest.param(
         load,
@@ -145,6 +159,7 @@ CONFIG_DEFAULTS = {
     "preview_fade_size": 44100,
     "preview_fade_coefficient": 8,
     "temp_folder": None,
+    "eq_strength": 1.0,
 }
 
 LIMITER_DEFAULTS = {
@@ -182,11 +197,16 @@ CODES = {
     "ERROR_TARGET_LENGTH_IS_TOO_SMALL": 4003,
     "ERROR_TARGET_NUM_OF_CHANNELS_IS_EXCEEDED": 4004,
     "ERROR_TARGET_EQUALS_REFERENCE": 4005,
+    "ERROR_TARGET_HAS_NO_SIGNAL": 4006,
     "ERROR_REFERENCE_LOADING": 4101,
     "ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED": 4102,
     "ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL": 4103,
     "ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED": 4104,
     "ERROR_REFERENCE_WEIGHTS": 4105,
+    "ERROR_REFERENCE_IS_MISSING": 4106,
+    "ERROR_REFERENCE_PROFILE_IS_DAMAGED": 4107,
+    "ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH": 4108,
+    "ERROR_REFERENCE_HAS_NO_SIGNAL": 4109,
     "ERROR_UNKNOWN": 4201,
     "ERROR_VALIDATION": 4202,
 }
@@ -217,11 +237,16 @@ TEXTS = {
     4003: "The track length is too small in the TARGET file",
     4004: "The number of channels exceeded in the TARGET file",
     4005: "The TARGET and REFERENCE files are the same. They must be different so that Matchering makes sense",
+    4006: "The TARGET has no usable signal when mixed to mono",
     4101: "Audio stream error in the REFERENCE file",
     4102: "Track length is exceeded in the REFERENCE file",
     4103: "The track length is too small in the REFERENCE file",
     4104: "The number of channels exceeded in the REFERENCE file",
     4105: "Invalid reference weights. Use one non-negative weight per reference, with a positive sum",
+    4106: "Missing or invalid REFERENCE. Use audio files for analyze() and audio files or profiles for process()",
+    4107: "The REFERENCE profile is missing, invalid, or in an unsupported format",
+    4108: "The REFERENCE profile uses a different sample rate or FFT size",
+    4109: "The REFERENCE has no usable signal when mixed to mono",
     4201: "Unknown error",
     4202: "Validation failed! Please let the developers know about this error!",
 }
@@ -255,6 +280,8 @@ def test_root_names_are_the_same_objects() -> None:
     assert Config is import_module("matchering.defaults").Config
     assert LimiterConfig is import_module("matchering.defaults").LimiterConfig
     assert ConfigError is import_module("matchering.defaults").ConfigError
+    assert analyze is import_module("matchering.core").analyze
+    assert Profile is import_module("matchering.profile").Profile
     assert import_module("matchering.stages").main is import_module("matchering.core").main
 
 

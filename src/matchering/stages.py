@@ -21,16 +21,18 @@ from collections.abc import Sequence
 import numpy as np
 
 from .defaults import Config
-from .dsp import amplify, clip, normalize
+from .dsp import amplify, clip, ms_to_lr, normalize
 from .limiter import limit
-from .log import Code, debug, debug_line, info
+from .log import Code, ModuleError, debug, debug_line, info
 from .stage_helpers import (
+    ReferenceAnalysis,
     analyze_levels,
     convolve,
     get_average_rms,
     get_fir,
     get_lpis_and_match_rms,
     get_rms_c_and_amplify_pair,
+    measure_reference,
     normalize_reference,
 )
 from .utils import to_db
@@ -45,7 +47,6 @@ def __match_levels(
     np.ndarray,
     np.ndarray,
     list,
-    list,
     int,
     int,
     float,
@@ -58,12 +59,17 @@ def __match_levels(
         f"or {config.max_piece_size / config.internal_sample_rate:.2f} seconds"
     )
 
-    # Normalize references and compute weighted average amplitude coefficient
-    normalized_references = []
+    # Only audio references need normalization. Profiles already contain the coefficients.
+    normalized_references = {}
     amplitude_coefficients = []
-    for reference in references:
+    for i, reference in enumerate(references):
+        if isinstance(reference, ReferenceAnalysis):
+            # Match normalize(): both clamps are Python scalars, the measured ratio is a NumPy scalar
+            coeff = reference.final_amplitude_coefficient
+            amplitude_coefficients.append(coeff if coeff in (1.0, config.min_value) else np.float64(coeff))
+            continue
         norm_ref, amp_coeff = normalize_reference(reference, config)
-        normalized_references.append(norm_ref)
+        normalized_references[i] = norm_ref
         amplitude_coefficients.append(amp_coeff)
 
     final_amplitude_coefficient = sum(
@@ -81,27 +87,18 @@ def __match_levels(
     ) = analyze_levels(target, "target", config)
 
     # Analyze each reference separately
-    reference_mid_loudest_pieces_list = []
-    reference_side_loudest_pieces_list = []
-    reference_match_rms_list = []
-
-    for i, reference in enumerate(normalized_references):
-        (
-            _ref_mid,
-            _ref_side,
-            ref_mid_loudest_pieces,
-            ref_side_loudest_pieces,
-            ref_match_rms,
-            *_,
-        ) = analyze_levels(reference, f"reference_{i}", config)
-        del _ref_mid, _ref_side
-        reference_mid_loudest_pieces_list.append(ref_mid_loudest_pieces)
-        reference_side_loudest_pieces_list.append(ref_side_loudest_pieces)
-        reference_match_rms_list.append(ref_match_rms)
+    analyses = list(references)
+    for i, analysis in enumerate(analyses):
+        if isinstance(analysis, ReferenceAnalysis):
+            continue
+        match_rms, mid_average_fft, side_average_fft = measure_reference(
+            normalized_references.pop(i), f"reference_{i}", config
+        )
+        analyses[i] = ReferenceAnalysis(amplitude_coefficients[i], match_rms, mid_average_fft, side_average_fft)
 
     # Compute weighted average RMS
     reference_match_rms = sum(
-        rms * weight for rms, weight in zip(reference_match_rms_list, reference_weights, strict=False)
+        analysis.match_rms * weight for analysis, weight in zip(analyses, reference_weights, strict=False)
     )
 
     rms_coefficient, target_mid, target_side = get_rms_c_and_amplify_pair(
@@ -123,8 +120,7 @@ def __match_levels(
         final_amplitude_coefficient,
         target_mid_loudest_pieces,
         target_side_loudest_pieces,
-        reference_mid_loudest_pieces_list,
-        reference_side_loudest_pieces_list,
+        analyses,
         target_divisions,
         target_piece_size,
         reference_match_rms,
@@ -133,25 +129,21 @@ def __match_levels(
 
 def __match_firs(
     target_mid_loudest_pieces: np.ndarray,
-    reference_mid_loudest_pieces_list: list,
     target_side_loudest_pieces: np.ndarray,
-    reference_side_loudest_pieces_list: list,
+    analyses: list,
     reference_weights: list,
     config: Config,
 ) -> tuple[np.ndarray, np.ndarray]:
-    # Extract FIRs from each reference
-    mid_firs = [
-        get_fir(target_mid_loudest_pieces, ref_mid_loudest_pieces, "mid", config)
-        for ref_mid_loudest_pieces in reference_mid_loudest_pieces_list
-    ]
-    side_firs = [
-        get_fir(target_side_loudest_pieces, ref_side_loudest_pieces, "side", config)
-        for ref_side_loudest_pieces in reference_side_loudest_pieces_list
-    ]
-
-    # Combine FIRs with weights
-    mid_fir = sum(fir * weight for fir, weight in zip(mid_firs, reference_weights, strict=False))
-    side_fir = sum(fir * weight for fir, weight in zip(side_firs, reference_weights, strict=False))
+    # A reference used only for levels need not have a usable EQ spectrum
+    active = [(analysis, weight) for analysis, weight in zip(analyses, reference_weights, strict=False) if weight != 0]
+    mid_fir = sum(
+        get_fir(target_mid_loudest_pieces, analysis.mid_average_fft, "mid", config) * weight
+        for analysis, weight in active
+    )
+    side_fir = sum(
+        get_fir(target_side_loudest_pieces, analysis.side_average_fft, "side", config) * weight
+        for analysis, weight in active
+    )
 
     return mid_fir, side_fir
 
@@ -233,14 +225,17 @@ def main(
     reference_weights_levels: Sequence[float] | None = None,
     reference_weights_frequencies: Sequence[float] | None = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    references = [reference] if isinstance(reference, np.ndarray) else reference
+    if not references:
+        raise ModuleError(Code.ERROR_REFERENCE_IS_MISSING)
     return _run_stages(
-        [target, reference],
+        [target, references],
         config,
         need_default=need_default,
         need_no_limiter=need_no_limiter,
         need_no_limiter_normalized=need_no_limiter_normalized,
-        reference_weights_levels=reference_weights_levels,
-        reference_weights_frequencies=reference_weights_frequencies,
+        reference_weights_levels=_normalize_weights(reference_weights_levels, len(references)),
+        reference_weights_frequencies=_normalize_weights(reference_weights_frequencies, len(references)),
         keep_target=False,
     )[:3]
 
@@ -260,21 +255,18 @@ def _run_stages(
     need_default: bool,
     need_no_limiter: bool,
     need_no_limiter_normalized: bool,
-    reference_weights_levels: Sequence[float] | None,
-    reference_weights_frequencies: Sequence[float] | None,
+    reference_weights_levels: Sequence[float],
+    reference_weights_frequencies: Sequence[float],
     keep_target: bool,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     # Clear the caller's list so we can release the arrays after level matching.
     # Only previews need the original target.
-    target, reference = inputs
+    target, references = inputs
     del inputs[:]
 
-    # Handle single reference or list of references
-    references = [reference] if isinstance(reference, np.ndarray) else reference
-    del reference
-
-    reference_weights_levels = _normalize_weights(reference_weights_levels, len(references))
-    reference_weights_frequencies = _normalize_weights(reference_weights_frequencies, len(references))
+    # The caller has already distributed each profile's weight among its references
+    reference_weights_levels = list(reference_weights_levels)
+    reference_weights_frequencies = list(reference_weights_frequencies)
 
     (
         target_mid,
@@ -282,8 +274,7 @@ def _run_stages(
         final_amplitude_coefficient,
         target_mid_loudest_pieces,
         target_side_loudest_pieces,
-        reference_mid_loudest_pieces_list,
-        reference_side_loudest_pieces_list,
+        analyses,
         target_divisions,
         target_piece_size,
         reference_match_rms,
@@ -293,26 +284,27 @@ def _run_stages(
         del target
     del references
 
-    debug_line()
-    info(Code.INFO_MATCHING_FREQS)
-
     # Release the loudest sections before convolution allocates its FFT buffers
-    mid_fir, side_fir = __match_firs(
-        target_mid_loudest_pieces,
-        reference_mid_loudest_pieces_list,
-        target_side_loudest_pieces,
-        reference_side_loudest_pieces_list,
-        reference_weights_frequencies,
-        config,
-    )
-    del (
-        target_mid_loudest_pieces,
-        reference_mid_loudest_pieces_list,
-        target_side_loudest_pieces,
-        reference_side_loudest_pieces_list,
-    )
+    if config.eq_strength == 0.0:
+        # Even a flat curve would shift the result by one sample after the filter
+        debug("Skipping the matching EQ because eq_strength is 0")
+        del target_mid_loudest_pieces, target_side_loudest_pieces
+        result_no_limiter = ms_to_lr(target_mid, target_side)
+        result_no_limiter_mid = target_mid
+    else:
+        debug_line()
+        info(Code.INFO_MATCHING_FREQS)
 
-    result_no_limiter, result_no_limiter_mid = convolve(target_mid, mid_fir, target_side, side_fir)
+        mid_fir, side_fir = __match_firs(
+            target_mid_loudest_pieces,
+            target_side_loudest_pieces,
+            analyses,
+            reference_weights_frequencies,
+            config,
+        )
+        del target_mid_loudest_pieces, target_side_loudest_pieces
+
+        result_no_limiter, result_no_limiter_mid = convolve(target_mid, mid_fir, target_side, side_fir)
 
     del target_mid, target_side
 
