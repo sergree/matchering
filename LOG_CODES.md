@@ -33,6 +33,7 @@ This is done for the convenience of connecting this module to various backends. 
 3002|The applied limiter is detected in the TARGET file. It is highly recommended to use the version without a limiter
 3003|The TARGET audio sample rate and internal sample rate were different. The TARGET audio was resampled
 3004|Presumably the TARGET audio format is lossy. It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)
+3005|Stereo widening may amplify background noise. If you hear unwanted noise, try lowering EQ strength
 
 ## Error Codes
 

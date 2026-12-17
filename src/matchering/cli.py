@@ -19,27 +19,34 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import math
 import os
 import sys
 import tempfile
 import time
 import traceback
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 import soundfile as sf
 
-from . import Config, Result, __version__, log, process
+from . import Config, ConfigError, Profile, Result, __version__, analyze, check, load, log, process
+from .checker import check_equality
 from .log.codes import Code
 from .log.exceptions import ModuleError
+from .profile import PROFILE_EXTENSION
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
 
     from rich.console import Console
     from rich.progress import Progress, TaskID
+
+    from .report import Report
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -70,9 +77,12 @@ REFERENCE_ERRORS = {
     Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL,
     Code.ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED,
     Code.ERROR_REFERENCE_HAS_NO_SIGNAL,
+    Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED,
+    Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH,
 }
 LENGTH_ERRORS = {Code.ERROR_TARGET_LENGTH_IS_EXCEEDED, Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED}
 LOADING_ERRORS = {Code.ERROR_TARGET_LOADING, Code.ERROR_REFERENCE_LOADING}
+REPORT_FORMAT_VERSION = 1
 
 SUBTYPES = {16: "PCM_16", 24: "PCM_24", 32: "FLOAT"}
 # Lossy formats have no bit depth to choose
@@ -126,12 +136,43 @@ def build_parser() -> argparse.ArgumentParser:
         description="Master a track or a folder of tracks using a reference.",
         epilog="examples:\n"
         "  matchering song.wav reference.wav master.wav\n"
-        "  matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview",
+        "  matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview\n"
+        "  matchering profile a.wav b.wav -o mix.mgprofile --weights-levels 70,30\n"
+        "  matchering song.wav mix.mgprofile master.wav --eq-strength 0.7 --report report.json",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("target", help="the track to master, or a folder of tracks")
-    parser.add_argument("reference", help="the track whose sound you want to match")
+    parser.add_argument("reference", help="the track or profile whose sound you want to match")
     parser.add_argument("result", help="output file for one track, or output folder for a batch")
+    parser.add_argument(
+        "--reference",
+        dest="more_references",
+        metavar="FILE",
+        action="append",
+        default=[],
+        help="add a reference track or profile. Repeat for each additional reference",
+    )
+    parser.add_argument(
+        "--weights-levels",
+        metavar="70,30",
+        help="level matching weights in reference order (default: equal weights)",
+    )
+    parser.add_argument(
+        "--weights-frequencies",
+        metavar="40,60",
+        help="EQ weights in reference order (default: equal weights)",
+    )
+    parser.add_argument(
+        "--eq-strength",
+        type=float,
+        metavar="STRENGTH",
+        help="set the EQ strength from 0 (off) to 1 (full strength, the default)",
+    )
+    parser.add_argument(
+        "--report",
+        metavar="FILE",
+        help="write one JSON report for the entire run and measure loudness and true peak",
+    )
     parser.add_argument(
         "-b",
         "--bit",
@@ -173,6 +214,105 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-color", action="store_true", help="disable color")
     parser.add_argument("--version", action="version", version=f"matchering {__version__}")
     return parser
+
+
+def build_profile_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="matchering profile",
+        description="Create a reusable profile from one or more reference tracks.",
+        epilog="example:\n  matchering profile a.wav b.wav -o mix.mgprofile --weights-levels 70,30",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("reference", nargs="+", help="one or more reference tracks")
+    parser.add_argument("-o", "--output", required=True, metavar="FILE", help="output file ending in .mgprofile")
+    parser.add_argument(
+        "--weights-levels", metavar="70,30", help="level matching weights in reference order (default: equal weights)"
+    )
+    parser.add_argument(
+        "--weights-frequencies", metavar="40,60", help="EQ weights in reference order (default: equal weights)"
+    )
+    parser.add_argument("--log", metavar="FILE", help="append the full log to FILE")
+    parser.add_argument("-q", "--quiet", action="store_true", help="show errors only")
+    parser.add_argument("-v", "--verbose", action="store_true", help="show the full log and tracebacks")
+    parser.add_argument("--no-color", action="store_true", help="disable color")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing profile")
+    return parser
+
+
+def parse_weights(text: str | None, option: str) -> list[float] | None:
+    if text is None:
+        return None
+    try:
+        weights = [float(part) for part in text.split(",")]
+    except ValueError:
+        raise UsageError(f"{option} needs numbers separated by commas, for example 70,30") from None
+    if not all(math.isfinite(value) for value in weights):
+        raise UsageError(f"{option} needs finite numbers")
+    return weights
+
+
+def config_of(args: argparse.Namespace) -> Config:
+    if args.eq_strength is None:
+        return Config()
+    try:
+        return Config(eq_strength=args.eq_strength)
+    except ConfigError:
+        raise UsageError("--eq-strength must be between 0 and 1") from None
+
+
+def is_profile(path: Path) -> bool:
+    return path.suffix.lower() == PROFILE_EXTENSION
+
+
+def prepared_frames(path: Path, sample_rate: int) -> int | None:
+    try:
+        info = sf.info(path)
+    except (RuntimeError, OSError, ValueError):
+        # FFmpeg can decode tracks that libsndfile cannot inspect
+        return None
+    # Match the output length of the resampler used by check()
+    return info.frames * sample_rate // info.samplerate
+
+
+class References:
+    """Tracks and profiles in command-line order."""
+
+    def __init__(self, paths: Sequence[Path], args: argparse.Namespace) -> None:
+        self.paths = list(paths)
+        self.weights_levels = parse_weights(args.weights_levels, "--weights-levels")
+        self.weights_frequencies = parse_weights(args.weights_frequencies, "--weights-frequencies")
+        self.profiles: list[Profile] | None = None
+        self.frames: dict[int, int | None] = {}
+
+    def cache(self, config: Config) -> None:
+        """Analyze every audio reference once and load every profile once, before a batch."""
+        profiles = []
+        for index, path in enumerate(self.paths):
+            if is_profile(path):
+                profiles.append(Profile.load(path))
+                continue
+            profiles.append(analyze(path, config))
+            self.frames[index] = prepared_frames(path, config.internal_sample_rate)
+        self.profiles = profiles
+
+    def for_track(self, target: Path, temp_folder: str, config: Config) -> list[Profile | Path]:
+        if self.profiles is None:
+            return list(self.paths)
+        if config.allow_equality or not self.frames:
+            return list(self.profiles)
+
+        frames = prepared_frames(target, config.internal_sample_rate)
+        checked_target = None
+        for index, count in self.frames.items():
+            if count is not None and frames is not None and count != frames:
+                continue
+            # The cache holds spectra only. Compare the prepared samples when lengths may match.
+            if checked_target is None:
+                checked_target, _ = check(*load(target, "target", temp_folder), config, "target")
+            reference, _ = check(*load(self.paths[index], "reference", temp_folder), config, "reference")
+            check_equality(checked_target, reference)
+            del reference
+        return list(self.profiles)
 
 
 def split_code(message: str) -> tuple[int, str]:
@@ -249,7 +389,7 @@ def plan_file(args: argparse.Namespace, bits: Sequence[int], target: Path) -> Tr
     return track
 
 
-def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, reference: Path) -> list[Track]:
+def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, references: Sequence[Path]) -> list[Track]:
     extension = f".{args.format or 'wav'}"
     subtypes = subtypes_for(extension, bits, args.bit is not None)
     preview = SUBTYPES[max(bits)] if args.preview else None
@@ -262,7 +402,7 @@ def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, ref
     folder_key = key(folder)
     if is_inside(key(target), folder_key):
         raise UsageError("the output folder cannot be the input folder or one of its parents")
-    reference_key = file_key(reference)
+    reference_keys = {file_key(path) for path in references}
     paths = target.rglob("*") if args.recursive else target.iterdir()
     tracks = []
     for path in sorted(paths, key=lambda item: [part.casefold() for part in item.relative_to(target).parts]):
@@ -271,8 +411,8 @@ def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, ref
             continue
         if not (path.is_file() and path.suffix.lower() in TRACK_EXTENSIONS):
             continue
-        # The reference and everything already in the results folder are not tracks to master
-        if is_inside(key(path), folder_key) or file_key(path) == reference_key:
+        # The references and everything already in the results folder are not tracks to master
+        if is_inside(key(path), folder_key) or file_key(path) in reference_keys:
             continue
         results, note = make_outputs(folder / relative.parent, relative.stem, extension, bits, subtypes, preview)
         tracks.append(Track(path, results, note))
@@ -281,16 +421,21 @@ def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, ref
     return tracks
 
 
-def plan(args: argparse.Namespace, bits: Sequence[int]) -> tuple[Path, list[Track]]:
+def plan(args: argparse.Namespace, bits: Sequence[int], references: Sequence[Path]) -> list[Track]:
     target = Path(args.target)
-    reference = Path(args.reference)
     if not target.exists():
         raise UsageError(f"the target does not exist: {target}")
-    if not reference.is_file():
-        raise UsageError(f"the reference is not a file: {reference}")
     if target.is_dir():
-        return reference, plan_folder(args, bits, target, reference)
-    return reference, [plan_file(args, bits, target)]
+        return plan_folder(args, bits, target, references)
+    return [plan_file(args, bits, target)]
+
+
+def reference_paths(args: argparse.Namespace) -> list[Path]:
+    references = [Path(args.reference), *(Path(path) for path in args.more_references)]
+    for path in references:
+        if not path.is_file():
+            raise UsageError(f"the reference is not a file: {path}")
+    return references
 
 
 def file_key(path: Path) -> str | tuple[int, int]:
@@ -302,8 +447,14 @@ def file_key(path: Path) -> str | tuple[int, int]:
     return (info.st_dev, info.st_ino) if info.st_ino else key(path)
 
 
-def check_paths(tracks: Sequence[Track], reference: Path, log_path: Path | None) -> None:
-    sources = {file_key(reference)} | {file_key(track.target) for track in tracks}
+def check_paths(
+    tracks: Sequence[Track],
+    references: Sequence[Path],
+    log_path: Path | None,
+    extra: Sequence[tuple[Path, str]] = (),
+) -> None:
+    # Nothing may be written over a source, over the log or over another output
+    sources = {file_key(path) for path in references} | {file_key(track.target) for track in tracks}
     claimed: dict[str | tuple[int, int], str] = {}
 
     def claim(path: Path, what: str) -> None:
@@ -319,6 +470,8 @@ def check_paths(tracks: Sequence[Track], reference: Path, log_path: Path | None)
     for track in tracks:
         for output in track.outputs:
             claim(output.path, f"the result of {track.target}")
+    for path, what in extra:
+        claim(path, what)
     if log_path is not None:
         claim(log_path, "the log")
 
@@ -342,29 +495,61 @@ def publish(temporary: Path, destination: Path, *, force: bool) -> None:
         os.link(temporary, destination)
 
 
-def master(track: Track, reference: Path, args: argparse.Namespace) -> None:
+@contextmanager
+def temporary_output(path: Path, *, force: bool) -> Generator[Path, None, None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".matchering-") as directory:
+        temporary = Path(directory) / path.name
+        yield temporary
+        publish(temporary, path, force=force)
+
+
+def master(
+    track: Track,
+    references: References,
+    config: Config,
+    args: argparse.Namespace,
+    *,
+    measure: bool,
+) -> Report:
     # Each run owns a private directory on the same filesystem as its outputs
     folder = track.results[0].path.parent
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".matchering-") as directory:
         temporaries = {output: Path(directory) / output.path.name for output in track.outputs}
-        process(
+        report = process(
             target=track.target,
-            reference=reference,
+            reference=references.for_track(track.target, directory, config),
             results=[
                 Result(temporaries[output], output.subtype, not args.no_limiter, not args.dont_normalize)
                 for output in track.results
             ],
+            config=config,
             preview_result=Result(temporaries[track.preview], track.preview.subtype) if track.preview else None,
+            reference_weights_levels=references.weights_levels,
+            reference_weights_frequencies=references.weights_frequencies,
+            measure_loudness=measure,
         )
         for output, temporary in temporaries.items():
             publish(temporary, output.path, force=args.force)
+        return report
 
 
-def describe(error: ModuleError, track: Track, reference: Path, ffmpeg_missing: bool) -> list[str]:
+def final_report(report: Report, track: Track) -> dict[str, Any]:
+    """The report with the names of the published files instead of the private temporary ones."""
+    data = report.to_dict()
+    names = {output.path.name: str(output.path) for output in track.outputs}
+    for item in data["results"]:
+        item["file"] = names.get(Path(item["file"]).name, item["file"])
+    return data
+
+
+def describe(error: ModuleError, track: Track | None, references: Sequence[Path], ffmpeg_missing: bool) -> list[str]:
     code, text = split_code(str(error))
     line = f"error {code}: {text}"
-    path = track.target if code in TARGET_ERRORS else reference
+    # With several references the library does not say which one failed
+    where = ", ".join(str(path) for path in references)
+    path = track.target if code in TARGET_ERRORS and track is not None else where
     lines = [f"{line}: {path}" if code in TARGET_ERRORS or code in REFERENCE_ERRORS else line]
     if code in LENGTH_ERRORS:
         limit = Config().max_length
@@ -393,6 +578,21 @@ def describe_output(track: Track) -> str:
         bits = "32-bit float" if depth == 32 else f"{depth}-bit"
         detail = f"{detail}, {bits} {first.path.suffix[1:].upper()}"
     return detail
+
+
+def loudness_text(report: Report | None) -> str:
+    """All bit depths of a track share the same measurements before export."""
+    if report is None or report.target is None or not report.results:
+        return ""
+    before, after = report.target, report.results[0].loudness
+    if after is None:
+        return ""
+    parts = []
+    if before.integrated_lufs is not None and after.integrated_lufs is not None:
+        parts.append(f"{before.integrated_lufs:.1f} -> {after.integrated_lufs:.1f} LUFS")
+    if before.true_peak_db is not None and after.true_peak_db is not None:
+        parts.append(f"true peak {before.true_peak_db:.1f} -> {after.true_peak_db:.1f} dBTP")
+    return ", ".join(parts)
 
 
 def elapsed_text(seconds: float) -> str:
@@ -435,6 +635,7 @@ class Interface:
         self.started = 0.0
         self.decode_attempted = False
         self.ffmpeg_missing = False
+        self.warnings: list[int] = []
         self.logger: logging.Logger | None = None
         if live and not args.quiet:
             from rich.console import Console
@@ -497,7 +698,12 @@ class Interface:
         self.record(logging.INFO, text)
 
     def warning(self, message: str) -> None:
-        text = split_code(message)[1]
+        code, text = split_code(message)
+        if code:
+            # A same-length reference may require a second decode of this track
+            if code in self.warnings:
+                return
+            self.warnings.append(code)
         self.record(logging.WARNING, text)
         self.report(f"warning: {text}", "yellow")
 
@@ -516,6 +722,7 @@ class Interface:
         self.started = time.monotonic()
         self.decode_attempted = False
         self.ffmpeg_missing = False
+        self.warnings = []
         if self.progress is not None:
             position = f"Track {index}/{total}" if total > 1 else ""
             self.task = self.progress.add_task("", total=self.stages, completed=0, track=position, stage="")
@@ -541,7 +748,7 @@ class Interface:
             self.running = False
             self.task = None
 
-    def done(self, track: Track) -> None:
+    def done(self, track: Track, report: Report | None = None, loudness: bool = False) -> None:
         self.stop()
         if self.quiet:
             return
@@ -553,6 +760,10 @@ class Interface:
             # A missing duration must not stop the rest of the batch
             self.record(logging.WARNING, str(error))
             detail = ""
+        measured = loudness_text(report) if loudness else ""
+        if measured:
+            # The masters were measured before quantization, so it is not a property of one bit depth
+            detail = f"{detail[:-1]}, {measured})" if detail else f" ({measured})"
         self.report(f"done in {seconds:.1f} s: {names}{detail}", "green")
 
     def failure(self, lines: Sequence[str]) -> None:
@@ -562,37 +773,126 @@ class Interface:
             self.print(line, "red")
 
 
-def run(tracks: Sequence[Track], reference: Path, args: argparse.Namespace, ui: Interface, *, folder: bool) -> int:
+def report_document(args: argparse.Namespace, config: Config, references: References, tracks: list[dict]) -> dict:
+    extension = f".{args.format or 'wav'}" if Path(args.target).is_dir() else Path(args.result).suffix.lower()
+    return {
+        "format_version": REPORT_FORMAT_VERSION,
+        "matchering_version": __version__,
+        "settings": {
+            "eq_strength": config.eq_strength,
+            "limiter": not args.no_limiter,
+            "normalize": args.no_limiter and not args.dont_normalize,
+            "bit_depths": [] if extension in CODECS else sorted(set(args.bit or [16])),
+            "preview": bool(args.preview),
+            "internal_sample_rate": config.internal_sample_rate,
+        },
+        "references": [str(path) for path in references.paths],
+        "weights": {"levels": references.weights_levels, "frequencies": references.weights_frequencies},
+        "tracks": tracks,
+    }
+
+
+def write_report(path: Path, document: dict) -> None:
+    with open(path, "w", encoding="utf-8", newline="\n") as stream:
+        json.dump(document, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+
+
+def run(
+    tracks: Sequence[Track],
+    references: References,
+    args: argparse.Namespace,
+    ui: Interface,
+    *,
+    folder: bool,
+    config: Config,
+) -> int:
     mastered = skipped = failed = 0
     started = time.monotonic()
+    measure = args.report is not None
+    entries: list[dict[str, Any]] = []
+    interrupted = False
+    reference_error = None
     try:
+        if folder and any(state_of(track, args.force) == "run" for track in tracks):
+            # The analysis of the references is not a stage of any track: log it, do not show it
+            log(
+                info_handler=lambda text: ui.record(logging.INFO, split_code(text)[1]),
+                warning_handler=ui.warning,
+                debug_handler=ui.debug,
+                show_codes=True,
+            )
+            try:
+                references.cache(config)
+            except ModuleError as error:
+                ui.failure(describe(error, None, references.paths, ui.ffmpeg_missing))
+                code, text = split_code(str(error))
+                reference_error = {"code": code, "message": text}
+            finally:
+                log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)
         for index, track in enumerate(tracks, 1):
+            # The report of one track: its measurements only when it was mastered
+            entry: dict[str, Any] = {
+                "target": str(track.target),
+                "outputs": [str(output.path) for output in track.outputs],
+                "warnings": [],
+            }
             state = state_of(track, args.force) if folder else "run"
             if state == "skip":
                 skipped += 1
                 ui.report(f"skipped {track.target}: all outputs already exist")
+                if measure:
+                    entries.append({**entry, "status": "skipped"})
                 continue
             if state == "conflict":
                 failed += 1
-                ui.failure([f"error: some outputs for {track.target} already exist. Use --force to replace them"])
+                message = f"some outputs for {track.target} already exist. Use --force to replace them"
+                ui.failure([f"error: {message}"])
+                if measure:
+                    entries.append({**entry, "status": "error", "error": {"code": None, "message": message}})
+                continue
+            if reference_error is not None:
+                failed += 1
+                if measure:
+                    entries.append({**entry, "status": "error", "error": reference_error})
                 continue
             try:
                 ui.begin(track, index, len(tracks))
-                master(track, reference, args)
+                report = master(track, references, config, args, measure=measure)
             except ModuleError as error:
                 failed += 1
-                lines = describe(error, track, reference, ui.ffmpeg_missing)
+                lines = describe(error, track, references.paths, ui.ffmpeg_missing)
                 if args.verbose:
                     lines.extend(traceback.format_exception(error))
                 ui.failure(lines)
+                code, text = split_code(str(error))
+                entry.update(status="error", error={"code": code, "message": text})
             except Exception as error:
                 failed += 1
                 ui.failure(unexpected(error, track, args.verbose))
+                entry.update(status="error", error={"code": None, "message": f"{type(error).__name__}: {error}"})
             else:
                 mastered += 1
-                ui.done(track)
+                ui.done(track, report if measure else None, loudness=measure)
+                if measure:
+                    entry.update(status="ok", report=final_report(report, track))
+            if measure:
+                entry["warnings"] = ui.warnings
+                entries.append(entry)
     except KeyboardInterrupt:
+        interrupted = True
         ui.failure(["error: interrupted"])
+    if measure:
+        try:
+            with temporary_output(Path(args.report), force=args.force) as temporary:
+                write_report(temporary, report_document(args, config, references, entries))
+        except (OSError, ValueError) as error:
+            ui.failure([f"error: could not write {args.report}: {error}"])
+            return EXIT_INTERRUPTED if interrupted else EXIT_ERROR
+        except KeyboardInterrupt:
+            ui.failure(["error: interrupted"])
+            return EXIT_INTERRUPTED
+    if interrupted:
         return EXIT_INTERRUPTED
     if folder:
         seconds = time.monotonic() - started
@@ -607,18 +907,88 @@ def run(tracks: Sequence[Track], reference: Path, args: argparse.Namespace, ui: 
     return EXIT_ERROR if failed else EXIT_OK
 
 
+def profile_command(argv: Sequence[str], stream: TextIO, live: bool) -> int:
+    args = build_profile_parser().parse_args(argv)
+    args.preview = False
+    ui = Interface(args, stream, live)
+    references = [Path(item) for item in args.reference]
+    output = Path(args.output)
+    try:
+        for path in references:
+            if not path.is_file():
+                raise UsageError(f"the reference is not a file: {path}")
+        if not is_profile(output):
+            raise UsageError(f"{output} must end with {PROFILE_EXTENSION}")
+        if output.is_dir():
+            raise UsageError(f"{output} is a folder. Name the profile file")
+        if args.log == "":
+            raise UsageError("--log needs a file name")
+        check_paths([], references, Path(args.log) if args.log else None, extra=[(output, "the profile")])
+        if output.exists() and not args.force:
+            raise UsageError(f"{output} already exists. Use --force to overwrite it")
+        ui.open_log(args.log)
+    except (UsageError, OSError) as error:
+        ui.print(f"error: {error}", "red")
+        return EXIT_USAGE
+    ui.record(logging.DEBUG, f"matchering {__version__}")
+    try:
+        log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)
+        ui.begin(Track(references[0], ()), 1, 1)
+        try:
+            profile = analyze(
+                references,
+                reference_weights_levels=parse_weights(args.weights_levels, "--weights-levels"),
+                reference_weights_frequencies=parse_weights(args.weights_frequencies, "--weights-frequencies"),
+            )
+            with temporary_output(output, force=args.force) as temporary:
+                profile.save(temporary)
+        except KeyboardInterrupt:
+            ui.failure(["error: interrupted"])
+            return EXIT_INTERRUPTED
+        except (OSError, ValueError) as error:
+            ui.failure([f"error: could not create {output}: {error}"])
+            return EXIT_ERROR
+        except UsageError as error:
+            ui.failure([f"error: {error}"])
+            return EXIT_USAGE
+        except ModuleError as error:
+            ui.failure(describe(error, None, references, ui.ffmpeg_missing))
+            return EXIT_ERROR
+        ui.stop()
+        if not ui.quiet:
+            seconds = time.monotonic() - ui.started
+            noun = "reference" if len(profile.analyses) == 1 else "references"
+            ui.report(f"saved {output} ({len(profile.analyses)} {noun}) in {seconds:.1f} s", "green")
+        return EXIT_OK
+    finally:
+        log()
+        ui.close_log()
+
+
 def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: bool | None = None) -> int:
+    argv = list(sys.argv[1:]) if argv is None else list(argv)
+    if argv and argv[0] == "profile":
+        stream = sys.stderr if stream is None else stream
+        return profile_command(argv[1:], stream, stream.isatty() if live is None else live)
     args = build_parser().parse_args(argv)
     bits = sorted(set(args.bit or [16]))
     stream = sys.stderr if stream is None else stream
     ui = Interface(args, stream, stream.isatty() if live is None else live)
     folder = Path(args.target).is_dir()
     try:
-        reference, tracks = plan(args, bits)
+        config = config_of(args)
+        paths = reference_paths(args)
+        tracks = plan(args, bits, paths)
         if args.log == "":
             raise UsageError("--log needs a file name")
-        check_paths(tracks, reference, Path(args.log) if args.log else None)
+        if args.report == "":
+            raise UsageError("--report needs a file name")
+        references = References(paths, args)
+        report = Path(args.report) if args.report else None
+        check_paths(tracks, paths, Path(args.log) if args.log else None, [(report, "the report")] if report else [])
         # In a folder existing results are skipped one track at a time
+        if report is not None and report.exists() and not args.force:
+            raise UsageError(f"{report} already exists. Use --force to overwrite it")
         if not folder and not args.force:
             for output in tracks[0].outputs:
                 if output.path.exists():
@@ -630,7 +1000,7 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     ui.record(logging.DEBUG, f"matchering {__version__}")
     try:
         log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)
-        return run(tracks, reference, args, ui, folder=folder)
+        return run(tracks, references, args, ui, folder=folder, config=config)
     finally:
         log()
         ui.close_log()

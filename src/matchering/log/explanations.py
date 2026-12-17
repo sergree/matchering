@@ -54,6 +54,8 @@ __en = {
     "The TARGET audio was resampled",
     Code.WARNING_TARGET_IS_LOSSY: "Presumably the TARGET audio format is lossy. "
     "It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)",
+    Code.WARNING_STEREO_WIDENING: "Stereo widening may amplify background noise. "
+    "If you hear unwanted noise, try lowering EQ strength",
     Code.ERROR_TARGET_LOADING: "Audio stream error in the TARGET file",
     Code.ERROR_TARGET_LENGTH_IS_EXCEEDED: "Track length is exceeded in the TARGET file",
     Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL: "The track length is too small in the TARGET file",

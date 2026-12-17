@@ -30,6 +30,7 @@ from matchering import (
     LimiterConfig,
     ModuleError,
     Profile,
+    Report,
     Result,
     analyze,
     check,
@@ -48,6 +49,7 @@ PUBLIC_NAMES = [
     "LimiterConfig",
     "ModuleError",
     "Profile",
+    "Report",
     "Result",
     "analyze",
     "check",
@@ -96,6 +98,7 @@ SIGNATURES = [
             ("preview_result", None),
             ("reference_weights_levels", None),
             ("reference_weights_frequencies", None),
+            ("measure_loudness", False),
         ],
         id="process",
     ),
@@ -192,6 +195,7 @@ CODES = {
     "WARNING_TARGET_LIMITER_IS_APPLIED": 3002,
     "WARNING_TARGET_IS_RESAMPLED": 3003,
     "WARNING_TARGET_IS_LOSSY": 3004,
+    "WARNING_STEREO_WIDENING": 3005,
     "ERROR_TARGET_LOADING": 4001,
     "ERROR_TARGET_LENGTH_IS_EXCEEDED": 4002,
     "ERROR_TARGET_LENGTH_IS_TOO_SMALL": 4003,
@@ -232,6 +236,7 @@ TEXTS = {
     3003: "The TARGET audio sample rate and internal sample rate were different. The TARGET audio was resampled",
     3004: "Presumably the TARGET audio format is lossy. "
     "It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)",
+    3005: "Stereo widening may amplify background noise. If you hear unwanted noise, try lowering EQ strength",
     4001: "Audio stream error in the TARGET file",
     4002: "Track length is exceeded in the TARGET file",
     4003: "The track length is too small in the TARGET file",
@@ -282,6 +287,7 @@ def test_root_names_are_the_same_objects() -> None:
     assert ConfigError is import_module("matchering.defaults").ConfigError
     assert analyze is import_module("matchering.core").analyze
     assert Profile is import_module("matchering.profile").Profile
+    assert Report is import_module("matchering.report").Report
     assert import_module("matchering.stages").main is import_module("matchering.core").main
 
 

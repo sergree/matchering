@@ -70,6 +70,7 @@ dev = [
     "pyyaml>=6.0.5",
     "ruff>=0.17.7",
     "ty>=1.4.0",
+    "pyloudnorm>=0.2.0",
 ]
 
 [tool.ruff]

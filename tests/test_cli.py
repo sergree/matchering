@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import argparse
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -750,3 +751,548 @@ def test_dumb_terminal_gets_plain_lines(
     assert code == 0
     assert "Stage" not in text
     assert [line for line in text.splitlines() if line in STAGE_LINES] == STAGE_LINES
+
+
+# ---- profiles, several references, EQ strength and the JSON report
+
+
+def stereo(mid: np.ndarray, side: np.ndarray) -> np.ndarray:
+    return np.column_stack((mid + side, mid - side))
+
+
+def noise(seed: int, seconds: float = 3) -> np.ndarray:
+    return np.random.default_rng(seed).standard_normal(round(44100 * seconds)) * 0.2
+
+
+def test_profile_command_saves_what_the_library_saves(audio, tmp_path: Path) -> None:
+    profile = tmp_path / "mix.mgprofile"
+    code, out = run(
+        "profile",
+        audio.reference,
+        audio.other_reference,
+        "-o",
+        profile,
+        "--weights-levels",
+        "70,30",
+        "--weights-frequencies",
+        "40,60",
+    )
+    assert code == 0
+    assert out.splitlines()[-1].startswith(f"saved {profile} (2 references)")
+    expected = matchering.analyze(
+        [str(audio.reference), str(audio.other_reference)],
+        reference_weights_levels=[70, 30],
+        reference_weights_frequencies=[40, 60],
+    )
+    loaded = matchering.Profile.load(profile)
+    assert loaded.reference_weights_levels == expected.reference_weights_levels == (70, 30)
+    assert loaded.reference_weights_frequencies == (40, 60)
+    for saved, mine in zip(loaded.analyses, expected.analyses, strict=True):
+        assert np.array_equal(saved.mid_average_fft, mine.mid_average_fft)
+        assert saved.match_rms == mine.match_rms
+
+
+def test_profile_command_refuses_wrong_names_and_replaces_only_with_force(audio, tmp_path: Path) -> None:
+    profile = tmp_path / "mix.mgprofile"
+    wrong = tmp_path / "mix.json"
+    missing = audio.folder / "missing.wav"
+    assert run("profile", audio.reference, "-o", wrong) == (2, f"error: {wrong} must end with .mgprofile\n")
+    assert run("profile", missing, "-o", profile) == (2, f"error: the reference is not a file: {missing}\n")
+    assert not wrong.exists() and not profile.exists()
+
+    assert run("profile", audio.reference, audio.other_reference, "-o", profile, "-q") == (0, "")
+    assert run("profile", audio.reference, "-o", profile) == (
+        2,
+        f"error: {profile} already exists. Use --force to overwrite it\n",
+    )
+    assert len(matchering.Profile.load(profile).analyses) == 2
+    assert run("profile", audio.other_reference, "-o", profile, "--force", "-q") == (0, "")
+    assert len(matchering.Profile.load(profile).analyses) == 1
+
+
+def test_profile_command_makes_a_missing_folder_and_reports_bad_weights(audio, tmp_path: Path) -> None:
+    deep = tmp_path / "deep" / "y.mgprofile"
+    assert run("profile", audio.reference, "-o", deep, "--weights-levels", "70,x") == (
+        2,
+        "error: --weights-levels needs numbers separated by commas, for example 70,30\n",
+    )
+    assert not deep.parent.exists()
+    assert run("profile", audio.reference, "-o", deep, "--weights-frequencies", "x", "-q") == (
+        2,
+        "error: --weights-frequencies needs numbers separated by commas, for example 70,30\n",
+    )
+    assert run("profile", audio.reference, "-o", deep, "-q") == (0, "")
+    assert deep.is_file()
+
+
+def test_profile_never_overwrites_a_source_or_shares_the_log_with_one(audio, tmp_path: Path) -> None:
+    # SoundFile looks at the content, so a track may carry the name of a profile
+    ref = tmp_path / "ref.mgprofile"
+    ref.write_bytes(audio.other_reference.read_bytes())
+    profile = tmp_path / "p.mgprofile"
+    assert run("profile", ref, "-o", ref) == (2, f"error: the profile would overwrite a source: {ref}\n")
+    assert run("profile", audio.reference, "-o", profile, "--log", audio.reference) == (
+        2,
+        f"error: the log would overwrite a source: {audio.reference}\n",
+    )
+    assert ref.read_bytes() == audio.other_reference.read_bytes()
+    assert not profile.exists()
+
+
+def test_a_profile_as_the_reference_gives_the_same_master(audio, tmp_path: Path) -> None:
+    profile = tmp_path / "reference.mgprofile"
+    matchering.analyze(audio.reference).save(profile)
+    assert run(audio.target, profile, tmp_path / "by_profile.wav")[0] == 0
+    assert run(audio.target, audio.reference, tmp_path / "by_audio.wav")[0] == 0
+    assert (tmp_path / "by_profile.wav").read_bytes() == (tmp_path / "by_audio.wav").read_bytes()
+
+
+def test_several_references_and_weights_match_the_library(audio, tmp_path: Path) -> None:
+    code, _ = run(
+        audio.target,
+        audio.reference,
+        tmp_path / "cli.wav",
+        "--reference",
+        audio.other_reference,
+        "--weights-levels",
+        "70,30",
+        "--weights-frequencies",
+        "40,60",
+    )
+    assert code == 0
+    matchering.process(
+        str(audio.target),
+        [str(audio.reference), str(audio.other_reference)],
+        [matchering.pcm16(str(tmp_path / "library.wav"))],
+        reference_weights_levels=[70, 30],
+        reference_weights_frequencies=[40, 60],
+    )
+    assert (tmp_path / "cli.wav").read_bytes() == (tmp_path / "library.wav").read_bytes()
+
+    # A composite profile is one reference for the weights
+    mix = tmp_path / "mix.mgprofile"
+    run("profile", audio.reference, audio.other_reference, "-o", mix, "--weights-levels", "70,30", "-q")
+    code, _ = run(
+        audio.target,
+        mix,
+        tmp_path / "cli2.wav",
+        "--reference",
+        audio.long_reference,
+        "--weights-levels",
+        "70,30",
+        "--weights-frequencies",
+        "60,40",
+    )
+    assert code == 0
+    matchering.process(
+        str(audio.target),
+        [mix, str(audio.long_reference)],
+        [matchering.pcm16(str(tmp_path / "library2.wav"))],
+        reference_weights_levels=[70, 30],
+        reference_weights_frequencies=[60, 40],
+    )
+    assert (tmp_path / "cli2.wav").read_bytes() == (tmp_path / "library2.wav").read_bytes()
+
+
+def test_eq_strength_reaches_the_config(audio, tmp_path: Path) -> None:
+    assert run(audio.target, audio.reference, tmp_path / "weak.wav", "--eq-strength", "0.7")[0] == 0
+    assert run(audio.target, audio.reference, tmp_path / "full.wav")[0] == 0
+    matchering.process(
+        str(audio.target),
+        str(audio.reference),
+        [matchering.pcm16(str(tmp_path / "library.wav"))],
+        matchering.Config(eq_strength=0.7),
+    )
+    assert (tmp_path / "weak.wav").read_bytes() == (tmp_path / "library.wav").read_bytes()
+    assert (tmp_path / "weak.wav").read_bytes() != (tmp_path / "full.wav").read_bytes()
+    for bad in ("1.5", "-0.5", "nan"):
+        assert run(audio.target, audio.reference, tmp_path / "bad.wav", "--eq-strength", bad) == (
+            2,
+            "error: --eq-strength must be between 0 and 1\n",
+        )
+    assert not (tmp_path / "bad.wav").exists()
+
+
+def test_weights_of_the_wrong_count_keep_their_code(audio, tmp_path: Path) -> None:
+    code, out = run(
+        audio.target,
+        audio.reference,
+        tmp_path / "a.wav",
+        "--reference",
+        audio.other_reference,
+        "--weights-levels",
+        "1",
+    )
+    assert code == 1
+    assert out.splitlines()[-1].startswith("error 4105: Invalid reference weights.")
+    assert not (tmp_path / "a.wav").exists()
+
+
+def test_every_reference_stays_out_of_the_track_list(audio, tmp_path: Path) -> None:
+    folder = tmp_path / "mixes"
+    folder.mkdir()
+    data, sample_rate = sf.read(audio.target, always_2d=True)
+    sf.write(folder / "track.wav", data, sample_rate, subtype="FLOAT")
+    sf.write(folder / "r1.wav", data * 0.5, sample_rate, subtype="FLOAT")
+    sf.write(folder / "r2.wav", data * 0.25, sample_rate, subtype="FLOAT")
+    masters = tmp_path / "masters"
+    report = tmp_path / "report.json"
+    code, out = run(folder, folder / "r1.wav", masters, "--reference", folder / "r2.wav", "--report", report)
+    assert code == 0
+    # The analysis of the references is not shown: the one loading line belongs to the track
+    assert out.splitlines().count("Loading and analysis") == 1
+    assert out.splitlines()[-1].startswith("1 track: 1 mastered in")
+    assert sorted(path.name for path in masters.iterdir()) == ["track.wav"]
+    document = json.loads(report.read_text(encoding="utf-8"))
+    assert document["references"] == [str(folder / "r1.wav"), str(folder / "r2.wav")]
+
+
+def test_report_holds_the_track_with_final_paths(audio, tmp_path: Path) -> None:
+    report = tmp_path / "report.json"
+    code, out = run(audio.target, audio.reference, tmp_path / "a.wav", "-b", "16", "-b", "24", "--report", report)
+    assert code == 0
+    assert out.splitlines()[-1].startswith("done in") and " LUFS, true peak " in out
+    text = report.read_text(encoding="utf-8")
+    assert "NaN" not in text and "Infinity" not in text
+    document = json.loads(text)
+    assert set(document) == {"format_version", "matchering_version", "settings", "references", "weights", "tracks"}
+    assert document["format_version"] == 1
+    assert document["matchering_version"] == matchering.__version__
+    assert document["settings"] == {
+        "eq_strength": 1.0,
+        "limiter": True,
+        "normalize": False,
+        "bit_depths": [16, 24],
+        "preview": False,
+        "internal_sample_rate": 44100,
+    }
+    assert document["references"] == [str(audio.reference)]
+    assert document["weights"] == {"levels": None, "frequencies": None}
+    (track,) = document["tracks"]
+    assert set(track) == {"target", "outputs", "status", "warnings", "report"}
+    assert track["target"] == str(audio.target)
+    assert track["status"] == "ok"
+    assert track["warnings"] == []
+    assert track["outputs"] == [str(tmp_path / "a.16.wav"), str(tmp_path / "a.24.wav")]
+    # The private temporary folder of the run never shows up
+    results = track["report"]["results"]
+    assert sorted(Path(item["file"]).name for item in results) == ["a.16.wav", "a.24.wav"]
+    assert Path(results[0]["file"]) == tmp_path / "a.16.wav"
+    loudness = results[0]["loudness"]
+    target = track["report"]["target"]
+    assert loudness["integrated_lufs"] > target["integrated_lufs"]
+    assert loudness["true_peak_db"] > target["true_peak_db"]
+    # The summary line carries the same numbers, before and after
+    expected = (
+        f"{target['integrated_lufs']:.1f} -> {loudness['integrated_lufs']:.1f} LUFS, "
+        f"true peak {target['true_peak_db']:.1f} -> {loudness['true_peak_db']:.1f} dBTP)"
+    )
+    assert out.splitlines()[-1].endswith(expected)
+
+
+def test_report_settings_follow_the_flags(audio, tmp_path: Path) -> None:
+    def settings(name: str, *options: object) -> dict:
+        report = tmp_path / f"{name}.json"
+        assert run(audio.target, audio.reference, tmp_path / f"{name}.wav", "--report", report, *options)[0] == 0
+        return json.loads(report.read_text(encoding="utf-8"))["settings"]
+
+    assert settings("default")["bit_depths"] == [16]
+    plain = settings("plain", "--no-limiter", "--eq-strength", "0.5", "-b", "24")
+    assert (plain["eq_strength"], plain["limiter"], plain["normalize"], plain["bit_depths"]) == (0.5, False, True, [24])
+    # Level matching still runs when final normalization is off
+    assert settings("raw", "--no-limiter", "--dont-normalize")["normalize"] is False
+    if sf.check_format("MP3", "MPEG_LAYER_III"):
+        folder = make_folder(tmp_path / "in", {"a.wav": audio.target})
+        report = tmp_path / "codec.json"
+        assert run(folder, audio.reference, tmp_path / "out", "--format", "mp3", "--report", report)[0] == 0
+        # MP3 output has no selectable PCM bit depth
+        assert json.loads(report.read_text(encoding="utf-8"))["settings"]["bit_depths"] == []
+
+
+def test_references_are_analyzed_once_for_a_folder(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    analyzed: list[str] = []
+    real = cli.analyze
+
+    def spy(source, *args, **kwargs):
+        analyzed.append(str(source))
+        return real(source, *args, **kwargs)
+
+    monkeypatch.setattr(cli, "analyze", spy)
+    given: list[object] = []
+    real_process = cli.process
+
+    def spy_process(*args, **kwargs):
+        given.append(kwargs["reference"])
+        return real_process(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "process", spy_process)
+    masters = tmp_path / "masters"
+    assert run(folder, audio.reference, masters, "--reference", audio.other_reference)[0] == 0
+    # Two tracks, one analysis of every reference: the tracks get the ready profiles
+    assert sorted(analyzed) == sorted([str(audio.reference), str(audio.other_reference)])
+    assert len(given) == 2
+    assert all(isinstance(item, list) and all(isinstance(one, matchering.Profile) for one in item) for item in given)
+    for name in ("a.wav", "b.wav"):
+        matchering.process(
+            str(folder / name),
+            [str(audio.reference), str(audio.other_reference)],
+            [matchering.pcm16(str(tmp_path / "library.wav"))],
+        )
+        assert (masters / name).read_bytes() == (tmp_path / "library.wav").read_bytes()
+
+
+def test_loudness_and_warning_codes_come_only_with_a_report(audio, tmp_path: Path) -> None:
+    target = tmp_path / "narrow.wav"
+    sf.write(target, stereo(noise(5), noise(15) * 1e-4), 44100, subtype="FLOAT")
+    reference = tmp_path / "wide.wav"
+    sf.write(reference, stereo(noise(1), noise(2)), 44100, subtype="FLOAT")
+    code, out = run(target, reference, tmp_path / "a.wav")
+    assert code == 0
+    assert "LUFS" not in out
+    assert "warning: Stereo widening may amplify background noise" in out
+    assert not list(tmp_path.glob("*.json"))
+
+    report = tmp_path / "report.json"
+    code, out = run(target, reference, tmp_path / "b.wav", "--report", report)
+    assert code == 0
+    assert " LUFS, true peak " in out
+    (track,) = json.loads(report.read_text(encoding="utf-8"))["tracks"]
+    assert track["warnings"] == [matchering.Code.WARNING_STEREO_WIDENING]
+
+
+def test_report_of_a_folder_keeps_failed_and_skipped_tracks(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "copy.wav": audio.reference})
+    (folder / "broken.wav").write_text("this is not audio")
+    masters = tmp_path / "masters"
+    report = tmp_path / "report.json"
+    code, _ = run(folder, audio.reference, masters, "--report", report)
+    assert code == 1
+    tracks = json.loads(report.read_text(encoding="utf-8"))["tracks"]
+    assert [track["status"] for track in tracks] == ["ok", "error", "error"]
+    # A cached audio reference still catches a copy of itself under another name
+    assert tracks[2]["error"]["code"] == matchering.Code.ERROR_TARGET_EQUALS_REFERENCE
+    assert tracks[1]["error"]["code"] == matchering.Code.ERROR_TARGET_LOADING
+    assert "report" not in tracks[1] and "report" not in tracks[2]
+    assert tracks[0]["report"]["target"]["integrated_lufs"] < 0
+
+    previous = report.read_bytes()
+    assert run(folder, audio.reference, masters, "--report", report)[0] == 2
+    assert report.read_bytes() == previous
+    second = tmp_path / "second.json"
+    code, _ = run(folder, audio.reference, masters, "--report", second)
+    tracks = json.loads(second.read_text(encoding="utf-8"))["tracks"]
+    assert code == 1
+    assert [track["status"] for track in tracks] == ["skipped", "error", "error"]
+    assert tracks[0] == {
+        "target": str(folder / "a.wav"),
+        "outputs": [str(masters / "a.wav")],
+        "status": "skipped",
+        "warnings": [],
+    }
+
+
+def test_report_and_log_are_protected_like_the_results(audio, tmp_path: Path) -> None:
+    same = tmp_path / "same.wav"
+    report = tmp_path / "report.json"
+    assert run(audio.target, audio.reference, tmp_path / "a.wav", "--report", audio.target) == (
+        2,
+        f"error: the report would overwrite a source: {audio.target}\n",
+    )
+    assert run(audio.target, audio.reference, same, "--report", same) == (
+        2,
+        f"error: two files would be written to the same place: {same} and {same}\n",
+    )
+    assert run(audio.target, audio.reference, tmp_path / "a.wav", "--log", report, "--report", report) == (
+        2,
+        f"error: two files would be written to the same place: {report} and {report}\n",
+    )
+    assert run(audio.target, audio.reference, tmp_path / "a.wav", "--report", "") == (
+        2,
+        "error: --report needs a file name\n",
+    )
+    assert not same.exists() and not report.exists() and not (tmp_path / "a.wav").exists()
+
+
+def test_batch_with_cached_references_matches_single_runs(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    mix = tmp_path / "mix.mgprofile"
+    run(
+        "profile",
+        audio.reference,
+        audio.long_reference,
+        "-o",
+        mix,
+        "--weights-levels",
+        "70,30",
+        "--weights-frequencies",
+        "40,60",
+        "-q",
+    )
+    masters = tmp_path / "masters"
+    code, _ = run(
+        folder,
+        audio.other_reference,
+        masters,
+        "--reference",
+        mix,
+        "--weights-levels",
+        "70,30",
+        "--weights-frequencies",
+        "60,40",
+        "--report",
+        tmp_path / "report.json",
+    )
+    assert code == 0
+    for name, target in (("a.wav", audio.target), ("b.wav", audio.long_target)):
+        matchering.process(
+            str(target),
+            [str(audio.other_reference), mix],
+            [matchering.pcm16(str(tmp_path / "library.wav"))],
+            reference_weights_levels=[70, 30],
+            reference_weights_frequencies=[60, 40],
+        )
+        assert (masters / name).read_bytes() == (tmp_path / "library.wav").read_bytes()
+    document = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert document["weights"] == {"levels": [70.0, 30.0], "frequencies": [60.0, 40.0]}
+    assert [track["status"] for track in document["tracks"]] == ["ok", "ok"]
+
+
+def test_interrupted_run_still_writes_the_report(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    report = tmp_path / "report.json"
+    real = cli.process
+    calls = []
+
+    def interrupted(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "process", interrupted)
+    code, out = run(folder, audio.reference, tmp_path / "masters", "--report", report)
+    assert code == 130
+    assert out.splitlines()[-1] == "error: interrupted"
+    assert (tmp_path / "masters" / "a.wav").is_file()
+    assert not (tmp_path / "masters" / "b.wav").exists()
+    tracks = json.loads(report.read_text(encoding="utf-8"))["tracks"]
+    assert [track["status"] for track in tracks] == ["ok"]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "1e700"])
+def test_non_finite_weights_never_reach_json(audio, tmp_path: Path, value: str) -> None:
+    report = tmp_path / "report.json"
+    code, text = run(audio.target, audio.reference, tmp_path / "a.wav", "--report", report, "--weights-levels", value)
+    assert code == 2 and "--weights-levels" in text
+    assert not report.exists()
+
+
+def test_a_report_can_create_its_parent_folder(audio, tmp_path: Path) -> None:
+    report = tmp_path / "reports" / "report.json"
+    assert run(audio.target, audio.reference, tmp_path / "a.wav", "--report", report)[0] == 0
+    assert json.loads(report.read_bytes())["tracks"][0]["status"] == "ok"
+
+
+def test_report_write_error_preserves_old_file(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    report = tmp_path / "report.json"
+    report.write_bytes(b"old report")
+
+    def fail(path: Path, document: dict) -> None:
+        path.write_bytes(b"partial report")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cli, "write_report", fail)
+    code, text = run(audio.target, audio.reference, tmp_path / "a.wav", "--report", report, "--force")
+    assert code == 1 and "disk full" in text
+    assert report.read_bytes() == b"old report"
+    assert not list(tmp_path.glob(".matchering-*"))
+
+
+def test_new_profile_cannot_replace_a_concurrent_writer(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "profile.mgprofile"
+    analyze = cli.analyze
+
+    def race(*args, **kwargs):
+        profile = analyze(*args, **kwargs)
+        path.write_bytes(b"competitor")
+        return profile
+
+    monkeypatch.setattr(cli, "analyze", race)
+    assert run("profile", audio.reference, "-o", path)[0] == 1
+    assert path.read_bytes() == b"competitor"
+
+
+def test_new_report_cannot_replace_a_concurrent_writer(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    report = tmp_path / "report.json"
+    process = cli.process
+
+    def race(*args, **kwargs):
+        report.write_bytes(b"competitor")
+        return process(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "process", race)
+    code, out = run(audio.target, audio.reference, tmp_path / "a.wav", "--report", report)
+    assert code == 1 and "could not write" in out
+    assert report.read_bytes() == b"competitor"
+
+
+@pytest.mark.parametrize("cut", [0, 7], ids=["whole_ratio", "fractional_ratio"])
+def test_batch_preserves_equality_after_resampling(audio, tmp_path: Path, cut: int) -> None:
+    folder = tmp_path / "in"
+    folder.mkdir()
+    data, rate = sf.read(audio.target_48k)
+    # Trimming seven frames makes the resampler round down to a whole frame
+    data = data[: len(data) - cut]
+    sf.write(folder / "song.wav", data, rate, subtype=sf.info(audio.target_48k).subtype)
+    checked, new_rate = matchering.check(data, rate, matchering.Config(), "reference")
+    reference = tmp_path / "resampled.wav"
+    sf.write(reference, checked, new_rate, subtype="DOUBLE")
+    report = tmp_path / "report.json"
+    code, _ = run(folder, reference, tmp_path / "out", "--report", report)
+    assert code == 1
+    record = json.loads(report.read_bytes())["tracks"][0]
+    assert record["error"]["code"] == 4005
+    assert not (tmp_path / "out" / "song.wav").exists()
+
+
+def test_same_length_check_emits_each_target_warning_once(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "in", {"song.wav": audio.target_48k})
+    data, rate = sf.read(audio.target_48k)
+    reference = tmp_path / "same-length.wav"
+    sf.write(reference, data * 0.5, rate)
+    report = tmp_path / "report.json"
+    code, _ = run(folder, reference, tmp_path / "out", "--report", report)
+    assert code == 0
+    assert json.loads(report.read_bytes())["tracks"][0]["warnings"] == [3003]
+
+
+def test_warnings_of_a_batch_stay_with_their_track(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "in", {"a.wav": audio.target_48k, "b.wav": audio.target})
+    report = tmp_path / "report.json"
+    assert run(folder, audio.reference, tmp_path / "out", "--report", report)[0] == 0
+    tracks = json.loads(report.read_bytes())["tracks"]
+    # The resampling warning applies only to the first track
+    assert [track["warnings"] for track in tracks] == [[3003], []]
+
+
+def test_batch_report_keeps_shared_reference_errors(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "in", {"song.wav": audio.target, "another.wav": audio.other_reference})
+    bad = tmp_path / "bad.mgprofile"
+    bad.write_bytes(b"broken")
+    report = tmp_path / "report.json"
+    assert run(folder, bad, tmp_path / "out", "--report", report)[0] == 1
+    rows = json.loads(report.read_bytes())["tracks"]
+    assert [row["error"]["code"] for row in rows] == [4107, 4107]
+
+
+def test_batch_without_report_does_not_collect_eq_arrays(
+    audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = make_folder(tmp_path / "in", {"song.wav": audio.target})
+
+    def fail(*args):
+        raise AssertionError("Unexpected report conversion")
+
+    monkeypatch.setattr(cli, "final_report", fail)
+    assert run(folder, audio.reference, tmp_path / "out")[0] == 0
