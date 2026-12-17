@@ -22,8 +22,8 @@ import numpy as np
 from scipy import interpolate, signal
 
 from ..defaults import Config
-from ..dsp import ms_to_lr, smooth_lowess
-from ..log import Code, ModuleError, debug
+from ..dsp import ms_to_lr, rms, smooth_lowess
+from ..log import Code, ModuleError, debug, warning
 
 
 def average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
@@ -103,6 +103,30 @@ def get_fir(
     return fir
 
 
+# Matching a wide reference can amplify noise in a nearly silent side channel
+WIDENING_BEFORE_DB = -60.0
+WIDENING_AFTER_DB = -30.0
+
+
+def __ratio_db(side: np.ndarray, mid: np.ndarray) -> float | None:
+    side_rms, mid_rms = rms(side), rms(mid)
+    if side_rms == 0 or mid_rms == 0:
+        return None
+    return 20 * np.log10(side_rms / mid_rms)
+
+
+def __warn_on_stereo_widening(
+    target_mid: np.ndarray, target_side: np.ndarray, result_mid: np.ndarray, result_side: np.ndarray
+) -> None:
+    # Compare the same audio before and after EQ, before the limiter changes the ratio
+    before = __ratio_db(target_side, target_mid)
+    if before is None or before >= WIDENING_BEFORE_DB:
+        return
+    after = __ratio_db(result_side, result_mid)
+    if after is not None and after > WIDENING_AFTER_DB:
+        warning(Code.WARNING_STEREO_WIDENING)
+
+
 def convolve(
     target_mid: np.ndarray,
     mid_fir: np.ndarray,
@@ -113,6 +137,7 @@ def convolve(
     timer = time()
     result_mid = signal.fftconvolve(target_mid, mid_fir, "same")
     result_side = signal.fftconvolve(target_side, side_fir, "same")
+    __warn_on_stereo_widening(target_mid, target_side, result_mid, result_side)
     debug(f"The convolution is done in {time() - timer:.2f} seconds")
 
     debug("Converting MS to LR...")

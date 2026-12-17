@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. Invalid weights raise `ModuleError` with code `4105`.
 - `analyze()` turns one or more reference tracks into a reusable `Profile`. Pass it to `process()` or save it as a `.mgprofile` file. The file stores the analysis and weights as JSON, without the audio. In a list, each profile counts as one reference and splits its weight among its tracks.
 - `Config(eq_strength=...)` adjusts the matching EQ from `0.0` (off) to `1.0` (full strength, the default). Level matching and limiter settings are independent of EQ strength.
+- `process()` now returns a `Report` with gain changes, mid and side EQ curves, peak gain reduction from the limiter, and details for each output. `report.to_dict()` returns a JSON-ready dictionary.
+- Set `measure_loudness=True` to measure integrated loudness (LUFS) and true peak (dBTP) before and after mastering. Matchering measures mono input as dual mono and each master before quantization and encoding. Clips under 400 ms can still have a true peak even when loudness is `None`.
+- Warning `3005` flags a nearly mono track that the EQ has widened considerably. If you hear more background noise, lower `eq_strength`.
+- `matchering profile a.wav b.wav -o mix.mgprofile` saves a reusable profile. Use it in place of a reference track. Repeat `--reference` to add tracks or profiles, set their weights with `--weights-levels` and `--weights-frequencies`, and adjust the EQ with `--eq-strength`.
+- `--report report.json` writes one JSON report for a track or an entire batch and adds loudness and true peak to the CLI summary. These measurements are off by default.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
 - The package includes a `py.typed` marker so type checkers can use its annotations.
 - Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare the output with 2.0.6 bit for bit.

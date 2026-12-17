@@ -32,10 +32,11 @@ from .loader import _FileInput, load
 from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
 from .profile import PROFILE_EXTENSION, Profile
+from .report import LIMITED, NORMALIZED, PLAIN, Report, build_report, measure
 from .results import Result
 from .saver import save
 from .stage_helpers import analyze_reference
-from .stages import _normalize_weights, _run_stages
+from .stages import _Details, _normalize_weights, _run_stages
 from .stages import main as main
 from .utils import get_temp_folder
 
@@ -174,7 +175,8 @@ def process(
     preview_result: Result | None = None,
     reference_weights_levels: _Weights | None = None,
     reference_weights_frequencies: _Weights | None = None,
-) -> None:
+    measure_loudness: bool = False,
+) -> Report:
     if config is None:
         config = Config()
 
@@ -198,6 +200,8 @@ def process(
     loaded_target, target_sample_rate = load(target, "target", temp_folder)
     # Analyze the target
     loaded_target, target_sample_rate = check(loaded_target, target_sample_rate, config, "target")
+    # The loudness of the input in the format and at the sample rate of the master
+    target_loudness = measure(loaded_target, config.internal_sample_rate) if measure_loudness else None
 
     # Load all references: an analysis for a profile, the audio for a track
     references = []
@@ -245,9 +249,11 @@ def process(
     # Give _run_stages ownership of the audio arrays so it can free them early
     inputs = [loaded_target, references]
     del loaded_target, references, loaded_references
+    details = _Details()
     result, result_no_limiter, result_no_limiter_normalized, loaded_target = _run_stages(
         inputs,
         config,
+        details=details,
         need_default=any(rr.use_limiter for rr in results),
         need_no_limiter=any(not rr.use_limiter and not rr.normalize for rr in results),
         need_no_limiter_normalized=any(not rr.use_limiter and rr.normalize for rr in results),
@@ -255,6 +261,18 @@ def process(
         reference_weights_frequencies=weights_frequencies,
         keep_target=bool(preview_target or preview_result),
     )
+
+    loudness = {}
+    if measure_loudness:
+        # Every variant of the master that will be saved, before quantization and encoding
+        for variant, master in (
+            (LIMITED, result),
+            (PLAIN, result_no_limiter),
+            (NORMALIZED, result_no_limiter_normalized),
+        ):
+            if master is not None:
+                loudness[variant] = measure(master, config.internal_sample_rate)
+    report = build_report(results, details, config.fft_size, config.internal_sample_rate, loudness, target_loudness)
 
     debug_line()
     info(Code.INFO_EXPORTING)
@@ -281,3 +299,4 @@ def process(
 
     debug_line()
     info(Code.INFO_COMPLETED)
+    return report

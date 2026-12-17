@@ -22,6 +22,7 @@ from .log import Code as Code
 from .log import ModuleError as ModuleError
 from .log.handlers import set_handlers as log
 from .profile import Profile as Profile
+from .report import Report as Report
 from .results import Result as Result
 from .results import pcm16 as pcm16
 from .results import pcm24 as pcm24

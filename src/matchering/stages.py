@@ -17,12 +17,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 import numpy as np
 
 from .defaults import Config
 from .dsp import amplify, clip, ms_to_lr, normalize
-from .limiter import limit
+from .limiter.hyrax import _limit
 from .log import Code, ModuleError, debug, debug_line, info
 from .stage_helpers import (
     ReferenceAnalysis,
@@ -38,6 +39,18 @@ from .stage_helpers import (
 from .utils import to_db
 
 
+@dataclass
+class _Details:
+    # Keep the filter coefficients and gains for the report without retaining the audio
+    fir_mid: np.ndarray | None = None
+    fir_side: np.ndarray | None = None
+    match: float = 1.0
+    corrections: list[float] = field(default_factory=list)
+    reference: float = 1.0
+    limiter: float | None = None
+    normalization: float | None = None
+
+
 def __match_levels(
     target: np.ndarray, references: list, reference_weights: list, config: Config
 ) -> tuple[
@@ -49,6 +62,7 @@ def __match_levels(
     list,
     int,
     int,
+    float,
     float,
 ]:
     debug_line()
@@ -124,6 +138,7 @@ def __match_levels(
         target_divisions,
         target_piece_size,
         reference_match_rms,
+        rms_coefficient,
     )
 
 
@@ -155,6 +170,7 @@ def __correct_levels(
     target_piece_size: int,
     reference_match_rms: float,
     config: Config,
+    details: _Details,
 ) -> np.ndarray:
     debug_line()
     info(Code.INFO_CORRECTING_LEVELS)
@@ -171,7 +187,7 @@ def __correct_levels(
 
         # Release the clipped copy before the next iteration
         del result_mid_clipped
-        _, result_mid, result = get_rms_c_and_amplify_pair(
+        coefficient, result_mid, result = get_rms_c_and_amplify_pair(
             result_mid,
             result,
             result_mid_clipped_match_rms,
@@ -180,6 +196,7 @@ def __correct_levels(
             "result",
             in_place=True,
         )
+        details.corrections.append(coefficient)
 
     return result
 
@@ -191,6 +208,7 @@ def __finalize(
     need_no_limiter: bool,
     need_no_limiter_normalized: bool,
     config: Config,
+    details: _Details,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
     debug_line()
     info(Code.INFO_FINALIZING)
@@ -206,10 +224,11 @@ def __finalize(
         debug(f"The amplitude of the normalized RESULT should be adjusted by {to_db(coefficient)}")
         if not np.isclose(final_amplitude_coefficient, 1.0):
             debug(f"And by {to_db(final_amplitude_coefficient)} after applying some brickwall limiter to it")
+        details.normalization = coefficient
 
     result = None
     if need_default:
-        result = limit(result_no_limiter, config)
+        result, details.limiter = _limit(result_no_limiter, config)
         result = amplify(result, final_amplitude_coefficient)
 
     return result, result_no_limiter if need_no_limiter else None, result_no_limiter_normalized
@@ -258,7 +277,10 @@ def _run_stages(
     reference_weights_levels: Sequence[float],
     reference_weights_frequencies: Sequence[float],
     keep_target: bool,
+    details: _Details | None = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    if details is None:
+        details = _Details()
     # Clear the caller's list so we can release the arrays after level matching.
     # Only previews need the original target.
     target, references = inputs
@@ -278,7 +300,9 @@ def _run_stages(
         target_divisions,
         target_piece_size,
         reference_match_rms,
+        details.match,
     ) = __match_levels(target, references, reference_weights_levels, config)
+    details.reference = final_amplitude_coefficient
 
     if not keep_target:
         del target
@@ -305,6 +329,7 @@ def _run_stages(
         del target_mid_loudest_pieces, target_side_loudest_pieces
 
         result_no_limiter, result_no_limiter_mid = convolve(target_mid, mid_fir, target_side, side_fir)
+        details.fir_mid, details.fir_side = mid_fir, side_fir
 
     del target_mid, target_side
 
@@ -315,6 +340,7 @@ def _run_stages(
         target_piece_size,
         reference_match_rms,
         config,
+        details,
     )
 
     del result_no_limiter_mid
@@ -326,6 +352,7 @@ def _run_stages(
         need_no_limiter,
         need_no_limiter_normalized,
         config,
+        details,
     )
 
     return result, no_limiter, no_limiter_normalized, target if keep_target else None

@@ -25,6 +25,7 @@ import pytest
 import soundfile as sf
 
 import matchering
+from matchering import cli
 from matchering.log import Code, ModuleError
 
 SAMPLE_RATE = 44100
@@ -66,6 +67,19 @@ def test_m4a_target_and_a_result_folder_that_does_not_exist(audio, tmp_path, log
         "3004: Presumably the TARGET audio format is lossy. "
         "It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)"
     ]
+
+
+@pytest.mark.ffmpeg
+@needs_ffmpeg
+def test_cli_batch_accepts_a_reference_decoded_by_ffmpeg(audio, tmp_path: Path) -> None:
+    folder = tmp_path / "songs"
+    folder.mkdir()
+    shutil.copyfile(audio.target, folder / "song.wav")
+    reference = tmp_path / "ref.m4a"
+    encode_to_m4a(audio.reference, reference)
+    out = tmp_path / "out"
+    assert cli.main([str(folder), str(reference), str(out), "-q"]) == 0
+    assert (out / "song.wav").is_file()
 
 
 @pytest.mark.ffmpeg

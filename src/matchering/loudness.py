@@ -1,0 +1,159 @@
+"""
+Matchering - Audio Matching and Mastering Python Library
+Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+"""
+
+import cmath
+import math
+
+import numpy as np
+from scipy import signal
+
+# ITU-R BS.1770-5, Annex 1
+OVERSAMPLING = 4
+GATE_BLOCK_SECONDS = 0.4
+ABSOLUTE_GATE_LUFS = -70.0
+RELATIVE_GATE_DB = 10.0
+CALIBRATION_DB = -0.691
+# The coefficients of the K-weighting filter are published for 48 kHz only
+REFERENCE_RATE = 48000
+SHELF_48K = ([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585])
+HIGH_PASS_48K = ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621])
+# Match the high-pass gain to the published filter at this frequency or below Nyquist
+REFERENCE_FREQUENCY = 20000.0
+# Long tracks are measured in blocks, so memory stays flat
+BLOCK_SECONDS = 60
+# Half the length of the polyphase filter that resample_poly builds, with a margin
+MARGIN = 10 * OVERSAMPLING
+_filters: dict[int, tuple[list[float], list[float], list[float], list[float]]] = {}
+
+
+def __roots(polynomial: list[float]) -> tuple[complex, complex]:
+    discriminant = cmath.sqrt(polynomial[1] ** 2 - 4 * polynomial[2])
+    return (-polynomial[1] + discriminant) / 2, (-polynomial[1] - discriminant) / 2
+
+
+def __move(roots: tuple[complex, complex], from_rate: int, to_rate: int) -> tuple[complex, complex]:
+    def convert(z: complex) -> complex:
+        # Undo the bilinear transform, then apply it at the new sample rate
+        pole = 2 * from_rate * (z - 1) / (z + 1)
+        return (1 + pole / (2 * to_rate)) / (1 - pole / (2 * to_rate))
+
+    return convert(roots[0]), convert(roots[1])
+
+
+def __polynomial(roots: tuple[complex, complex]) -> list[float]:
+    return [1.0, float((-(roots[0] + roots[1])).real), float((roots[0] * roots[1]).real)]
+
+
+def __response(numerator: list[float], denominator: list[float], rate: int, frequency: float) -> complex:
+    z = np.exp(-2j * np.pi * frequency / rate)
+    return (numerator[0] + numerator[1] / z + numerator[2] / z**2) / (
+        denominator[0] + denominator[1] / z + denominator[2] / z**2
+    )
+
+
+def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float], list[float]]:
+    """The shelf and the high pass of the K-weighting filter, each as (b, a)."""
+    if sample_rate in _filters:
+        return _filters[sample_rate]
+    if sample_rate == REFERENCE_RATE:
+        _filters[sample_rate] = (*SHELF_48K, *HIGH_PASS_48K)
+        return _filters[sample_rate]
+
+    shelf_b, shelf_a = SHELF_48K
+    # Preserve the frequency response of the 48 kHz filter
+    zeros = __move(__roots([1.0, shelf_b[1] / shelf_b[0], shelf_b[2] / shelf_b[0]]), REFERENCE_RATE, sample_rate)
+    poles = __move(__roots(shelf_a), REFERENCE_RATE, sample_rate)
+    shelf_b = __polynomial(zeros)
+    shelf_a = __polynomial(poles)
+    # The shelf leaves direct current untouched
+    gain = sum(shelf_a) / sum(shelf_b)
+    shelf_b = [value * gain for value in shelf_b]
+
+    high_pass_b, high_pass_a = HIGH_PASS_48K
+    zeros = __move(__roots([1.0, -2.0, 1.0]), REFERENCE_RATE, sample_rate)
+    poles = __move(__roots(high_pass_a), REFERENCE_RATE, sample_rate)
+    high_pass_b = __polynomial(zeros)
+    high_pass_a = __polynomial(poles)
+    reference = min(REFERENCE_FREQUENCY, 0.45 * sample_rate)
+    gain = __response(*HIGH_PASS_48K, REFERENCE_RATE, reference) / __response(
+        high_pass_b, high_pass_a, sample_rate, reference
+    )
+    high_pass_b = [float((value * gain).real) for value in high_pass_b]
+
+    _filters[sample_rate] = (shelf_b, shelf_a, high_pass_b, high_pass_a)
+    return _filters[sample_rate]
+
+
+def integrated_lufs(array: np.ndarray, sample_rate: int) -> float | None:
+    """Loudness over 400 ms gating blocks with the two gates of ITU-R BS.1770.
+
+    None when the track is shorter than one block or too quiet for the absolute gate.
+    """
+    if array.ndim == 1:
+        array = array[:, None]
+    block = round(GATE_BLOCK_SECONDS * sample_rate)
+    if len(array) < block:
+        return None
+    # The blocks overlap by three quarters
+    hop = block // 4
+    shelf_b, shelf_a, high_pass_b, high_pass_a = k_weighting(sample_rate)
+    channels = array.shape[1]
+    step = BLOCK_SECONDS * sample_rate
+    shelf_state = np.zeros((2, channels))
+    high_pass_state = np.zeros((2, channels))
+    # Keep enough history for any gating window that crosses a chunk boundary
+    carried = np.zeros(block - 1)
+    powers = []
+    for start in range(0, len(array), step):
+        chunk = array[start : start + step]
+        filtered, shelf_state = signal.lfilter(shelf_b, shelf_a, chunk, axis=0, zi=shelf_state)
+        filtered, high_pass_state = signal.lfilter(high_pass_b, high_pass_a, filtered, axis=0, zi=high_pass_state)
+        joined = np.concatenate((carried, np.square(filtered.real).sum(axis=1)))
+        cumulative = np.concatenate(([0.0], np.cumsum(joined)))
+        # Blocks end on the hop grid, the first one a block after the start of the track
+        first_end = max(block, block + ((start - block) // hop + 1) * hop)
+        offsets = np.arange(first_end, min(len(array), start + len(chunk)) + 1, hop) - start
+        powers.extend((cumulative[offsets + block - 1] - cumulative[offsets - 1]).tolist())
+        carried = joined[-(block - 1) :]
+    if not powers:
+        return None
+    power = np.asarray(powers) / block
+    loudness = CALIBRATION_DB + 10 * np.log10(np.maximum(power, 1e-30))
+    gated = power[loudness > ABSOLUTE_GATE_LUFS]
+    if not len(gated):
+        return None
+    relative = CALIBRATION_DB + 10 * np.log10(gated.mean()) - RELATIVE_GATE_DB
+    # BS.1770-5, Annex 1, equation 7: a block has to pass both gates
+    included = loudness > max(ABSOLUTE_GATE_LUFS, relative)
+    return float(CALIBRATION_DB + 10 * np.log10(power[included].mean()))
+
+
+def true_peak_db(array: np.ndarray, sample_rate: int) -> float | None:
+    """The loudest sample of the track oversampled 4 times. None for digital silence."""
+    step = BLOCK_SECONDS * sample_rate
+    peak = 0.0
+    for start in range(0, len(array), step):
+        # The margins keep the edges of a block away from the ends of the polyphase filter
+        first, last = max(0, start - MARGIN), min(len(array), start + step + MARGIN)
+        upsampled = signal.resample_poly(array[first:last], OVERSAMPLING, 1, axis=0)
+        kept = upsampled[(start - first) * OVERSAMPLING : (min(len(array), start + step) - first) * OVERSAMPLING]
+        loudest = float(np.max(np.abs(kept), initial=0.0))
+        if math.isnan(loudest):
+            return math.nan
+        peak = max(peak, loudest)
+    return 20 * math.log10(peak) if peak > 0 else None

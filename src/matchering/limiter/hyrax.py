@@ -72,14 +72,14 @@ def __process_release(array: np.ndarray, config: Config) -> np.ndarray:
     return np.maximum(hold_output, release_output)
 
 
-def limit(array: np.ndarray, config: Config) -> np.ndarray:
-
+def _limit(array: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
+    # The limited array and the deepest dip of its gain envelope, 1.0 when no gain was needed
     debug("The limiter is started. Preparing the gain envelope...")
     rectified = rectify(array, config.threshold)
 
     if np.all(np.isclose(rectified, 1.0)):
         debug("The limiter is not needed!")
-        return array
+        return array, 1.0
 
     gain_hard_clip = flip(1.0 / rectified)
     # Each float64 envelope takes about 300 MiB for 15 minutes at 44.1 kHz
@@ -99,4 +99,10 @@ def limit(array: np.ndarray, config: Config) -> np.ndarray:
     limited = np.empty_like(array, dtype=np.result_type(array, gain))
     for channel in range(array.shape[1]):
         np.multiply(array[:, channel], gain, out=limited[:, channel])
-    return limited
+    # With custom filter orders the envelope can overshoot and change sign
+    np.abs(gain, out=gain)
+    return limited, float(gain.min())
+
+
+def limit(array: np.ndarray, config: Config) -> np.ndarray:
+    return _limit(array, config)[0]
