@@ -94,9 +94,17 @@ def programme() -> dict[str, np.ndarray]:
     }
 
 
-def without_filters(rate: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    unity = ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
-    monkeypatch.setitem(loudness._filters, rate, (*unity, *unity))
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_editing_filter_coefficients_does_not_change_later_measurements(rate: int) -> None:
+    tone = sine(997, 0.1, 1, rate)
+    expected = integrated_lufs(tone, rate)
+    shelf_b, _, _, _ = k_weighting(rate)
+    original = shelf_b[0]
+    try:
+        shelf_b[0] = 0.0
+        assert integrated_lufs(tone, rate) == expected
+    finally:
+        shelf_b[0] = original
 
 
 def test_the_filter_at_48_khz_is_the_published_one() -> None:
@@ -130,7 +138,8 @@ def test_a_sine_on_one_channel_reads_its_own_rms_level(rate: int) -> None:
 @pytest.mark.parametrize("rate", [44100, 48000])
 def test_gating_is_the_one_of_pyloudnorm(programme, monkeypatch: pytest.MonkeyPatch, name: str, rate: int) -> None:
     array = programme[name] if rate == 44100 else signal.resample_poly(programme[name], rate, 44100, axis=0)
-    without_filters(rate, monkeypatch)
+    unity = ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
+    monkeypatch.setattr(loudness, "k_weighting", lambda _: (*unity, *unity))
     theirs = pyln.Meter(rate, filter_class="custom").integrated_loudness(array)
     # With the filter off only the blocks and the two gates are left
     assert integrated_lufs(array, rate) == pytest.approx(theirs, abs=1e-6)

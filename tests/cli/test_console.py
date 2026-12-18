@@ -23,7 +23,9 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import numpy as np
 import pytest
@@ -32,6 +34,7 @@ import soundfile as sf
 import matchering
 from matchering import cli
 from matchering._cli import FFMPEG_HINT, console
+from matchering.log.handlers import debug as library_debug
 from matchering.log.handlers import info as library_info
 from matchering.log.handlers import warning as library_warning
 
@@ -167,18 +170,21 @@ def test_no_install_hint_when_ffmpeg_cannot_decode_the_file(audio, tmp_path: Pat
     assert FFMPEG_HINT not in out
 
 
-def test_log_includes_debug_messages_and_survives_a_rejected_run(audio, tmp_path: Path) -> None:
+def test_log_includes_debug_messages_and_survives_a_rejected_run(audio, tmp_path: Path, log) -> None:
     result = tmp_path / "master.wav"
-    log = tmp_path / "run.log"
-    assert run(audio.target, audio.reference, result, "-q", "--log", log)[0] == 0
-    lines = log.read_text(encoding="utf-8").splitlines()
+    path = tmp_path / "run.log"
+    args = (audio.target, audio.reference, result, "-q", "--sample-rate", "32000", "--log", path)
+    assert run(*args)[0] == 0
+    lines = path.read_text(encoding="utf-8").splitlines()
     stamp = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}:"
     assert re.fullmatch(stamp + r" {3}DEBUG: matchering " + re.escape(matchering.__version__), lines[0])
     assert any(re.fullmatch(stamp + r" {4}INFO: Matching levels", line) for line in lines)
     assert any(":   DEBUG: Loading the TARGET file: " in line for line in lines)
-    before = log.read_bytes()
-    assert run(audio.target, audio.reference, result, "-q", "--log", log)[0] == 2
-    assert log.read_bytes() == before
+    assert sum("has not been tested properly" in line for line in lines) == 1
+    before = path.read_bytes()
+    assert run(*args)[0] == 2
+    assert path.read_bytes() == before
+    assert not log.debug
 
 
 def test_log_file_also_gets_errors(audio, tmp_path: Path) -> None:
@@ -187,6 +193,34 @@ def test_log_file_also_gets_errors(audio, tmp_path: Path) -> None:
     assert code == 1
     last = log.read_text(encoding="utf-8").splitlines()[-1]
     assert last.endswith(f":   ERROR: error 4001: Audio stream error in the TARGET file: {audio.broken}")
+
+
+def test_parallel_commands_keep_separate_logs(audio, tmp_path: Path, log, monkeypatch: pytest.MonkeyPatch) -> None:
+    process = cli.process
+    both_running = Barrier(2, timeout=10)
+
+    def synchronized(*, target: Path, **kwargs):
+        # Both commands must have installed their handlers before either logs or exits
+        both_running.wait()
+        library_debug(f"processing {target.name}")
+        both_running.wait()
+        return process(target=target, **kwargs)
+
+    def master(target: Path) -> str:
+        path = tmp_path / f"{target.stem}.log"
+        code, out = run(target, audio.reference, tmp_path / target.name, "--log", path)
+        assert code == 0, out
+        return path.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(cli, "process", synchronized)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(master, [audio.target, audio.other_reference])
+        pool.submit(library_debug, "after both commands").result()
+
+    for own, other, target in [(first, second, audio.target), (second, first, audio.other_reference)]:
+        assert f"processing {target.name}" in own
+        assert f"processing {target.name}" not in other
+    assert log.debug == ["after both commands"]
 
 
 @pytest.mark.parametrize("command", ["master", "profile", "error", "interrupted"])
@@ -247,6 +281,20 @@ def test_live_progress_shows_track_numbers_and_asks_for_a_star_once(audio, tmp_p
     # Every track opens with its own live line
     assert "Track 1/2" in text and "Track 2/2" in text
     assert text.count("Star it") == 1
+
+
+def test_live_progress_leaves_the_callers_streams_alone(live_terminal: None) -> None:
+    args = argparse.Namespace(quiet=False, verbose=False, no_color=False, preview=False)
+    ui = cli.Interface(args, io.StringIO(), live=True)
+    stdout, stderr = sys.stdout, sys.stderr
+    try:
+        with pytest.raises(RuntimeError, match="interrupted"), ui.capture():
+            ui.begin(cli.Track(Path("a.wav"), ()), 1, 1)
+            assert sys.stdout is stdout and sys.stderr is stderr
+            raise RuntimeError("interrupted")
+        assert not ui.running
+    finally:
+        ui.stop()
 
 
 def test_progress_counts_completed_stages(live_terminal: None) -> None:

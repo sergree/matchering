@@ -47,6 +47,7 @@ from ._cli.files import (
 )
 from ._cli.references import SAMPLE_RATES, References, parse_weights, track_rate
 from .log import ModuleError
+from .log.handlers import temporary_handlers
 from .profile import PROFILE_EXTENSION
 from .saver import DITHER_BITS
 
@@ -481,11 +482,13 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     try:
         paths = reference_paths(args)
         tracks = plan(args, bits, paths)
-        # Validate shared options even if every track in an automatic batch will be skipped
-        if args.sample_rate is None or (folder and args.sample_rate == "auto"):
-            config = config_of(args)
-        else:
-            config = config_of(args, track_rate(tracks[0], args.sample_rate))
+        rate = None
+        if args.sample_rate is not None and not (folder and args.sample_rate == "auto"):
+            rate = track_rate(tracks[0], args.sample_rate)
+        # Config can log before we have checked that --log is safe to open
+        setup_messages: list[object] = []
+        with temporary_handlers(debug_handler=setup_messages.append):
+            config = config_of(args, rate)
         if args.log == "":
             raise UsageError("--log needs a file name")
         if args.report == "":
@@ -504,6 +507,8 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
         ui.print(f"error: {error}", "red")
         return EXIT_USAGE
     with ui.capture():
+        for message in setup_messages:
+            ui.debug(message)
         if args.dither and not any(output.subtype in DITHER_BITS for output in tracks[0].results):
             ui.report(DITHER_NOTE)
         return run(tracks, references, args, ui, folder=folder, config=config)

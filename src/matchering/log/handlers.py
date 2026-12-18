@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import NamedTuple
 
 from .explanations import get_explanation_handler
@@ -34,7 +35,20 @@ class _Handlers(NamedTuple):
     explain: Callable = _ignore
 
 
-_handlers = _Handlers()
+_defaults = _Handlers()
+_local: ContextVar[_Handlers] = ContextVar("matchering.log.handlers")
+
+
+def _make_handlers(
+    default_handler=None, warning_handler=None, info_handler=None, debug_handler=None, show_codes: bool = False
+) -> _Handlers:
+    default = default_handler or _ignore
+    return _Handlers(
+        warning_handler or default,
+        info_handler or default,
+        debug_handler or default,
+        get_explanation_handler(show_codes=show_codes),
+    )
 
 
 def set_handlers(
@@ -44,37 +58,31 @@ def set_handlers(
     debug_handler=None,
     show_codes: bool = False,
 ):
-    global _handlers
-    default = default_handler or _ignore
-    _handlers = _Handlers(
-        warning_handler or default,
-        info_handler or default,
-        debug_handler or default,
-        get_explanation_handler(show_codes=show_codes),
-    )
+    global _defaults
+    _defaults = _make_handlers(default_handler, warning_handler, info_handler, debug_handler, show_codes)
 
 
 @contextmanager
 def temporary_handlers(**kwargs) -> Generator[None, None, None]:
-    global _handlers
-    previous = _handlers
-    set_handlers(**kwargs)
+    token = _local.set(_make_handlers(**kwargs))
     try:
         yield
     finally:
-        _handlers = previous
+        _local.reset(token)
 
 
 def warning(*args, **kwargs):
-    _handlers.warning(_handlers.explain(*args, **kwargs))
+    handlers = _local.get(_defaults)
+    handlers.warning(handlers.explain(*args, **kwargs))
 
 
 def info(*args, **kwargs):
-    _handlers.info(_handlers.explain(*args, **kwargs))
+    handlers = _local.get(_defaults)
+    handlers.info(handlers.explain(*args, **kwargs))
 
 
 def debug(*args, **kwargs):
-    _handlers.debug(*args, **kwargs)
+    _local.get(_defaults).debug(*args, **kwargs)
 
 
 def debug_line():

@@ -203,6 +203,8 @@ def live_progress(console: Console) -> Progress:
         ElapsedColumn(),
         console=console,
         transient=True,
+        redirect_stdout=False,
+        redirect_stderr=False,
     )
 
 
@@ -266,6 +268,7 @@ class Interface:
             if self.log_file is not None:
                 self.log_file.close()
                 self.log_file = None
+            self.stop()
 
     def record(self, level: int, text: str) -> None:
         if self.log_file is not None:
