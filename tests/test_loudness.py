@@ -197,15 +197,15 @@ def test_long_tracks_measure_the_same_in_small_and_in_large_blocks(
     array = programme["music"] if rate == 44100 else signal.resample_poly(programme["music"], rate, 44100, axis=0)
     # Leave an incomplete gating block at the end
     array = array[: round(3.73 * rate)]
-    loudness_60 = integrated_lufs(array, rate)
-    peak_60 = true_peak_db(array, rate)
+    monkeypatch.setattr(loudness, "FILTER_BLOCK", len(array))
+    whole = integrated_lufs(array, rate)
+    peak = 20 * math.log10(np.abs(signal.resample_poly(array, 4, 1, axis=0)).max())
+    monkeypatch.setattr(loudness, "FILTER_BLOCK", 8191)
+    assert integrated_lufs(array, rate) == whole
     monkeypatch.setattr(loudness, "BLOCK_SECONDS", 1)
-    assert loudness_60 is not None
-    assert integrated_lufs(array, rate) == pytest.approx(loudness_60, abs=1e-9)
-    assert peak_60 is not None
-    peak_1 = true_peak_db(array, rate)
-    assert peak_1 is not None
-    assert peak_1 == pytest.approx(peak_60, abs=1e-9)
+    assert whole is not None
+    assert integrated_lufs(array, rate) == pytest.approx(whole, abs=1e-9)
+    assert true_peak_db(array, rate) == pytest.approx(peak, abs=1e-9)
 
 
 @pytest.mark.parametrize("rate", [48000, 44100])
@@ -245,15 +245,12 @@ def test_true_peak_of_the_ebu_bursts(rate: int, offset: int) -> None:
 
 @pytest.mark.parametrize("shift", [-45, -41, -20, -11, -10, -5, -1, 0, 1, 5, 9, 10, 20, 41])
 @pytest.mark.parametrize("offset", [0, 1, 2, 3])
-def test_true_peak_of_a_burst_that_straddles_a_block_edge(
-    shift: int, offset: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_true_peak_of_a_burst_that_straddles_a_block_edge(shift: int, offset: int) -> None:
     rate = 44100
     # Offset 0 puts the peak on a sample. The other offsets put it between samples
     source = ebu_burst(rate, offset)
     peak = int(np.argmax(np.abs(source[:, 0])))
-    monkeypatch.setattr(loudness, "BLOCK_SECONDS", 1)
-    step = loudness.BLOCK_SECONDS * rate
+    step = loudness.FILTER_BLOCK
     array = np.zeros((3 * step, 2))
     first = step + shift - peak
     array[first : first + len(source)] = source
@@ -264,6 +261,12 @@ def test_true_peak_of_a_burst_that_straddles_a_block_edge(
     assert measured == pytest.approx(alone, abs=1e-9)
 
 
+def test_true_peak_of_a_short_strided_mono_signal() -> None:
+    array = np.random.default_rng(42).standard_normal((17, 2)).astype(np.float32)[:, 1]
+    whole = signal.resample_poly(array, 4, 1)
+    assert true_peak_db(array, 44100) == pytest.approx(20 * math.log10(np.max(np.abs(whole))), abs=1e-6)
+
+
 def test_true_peak_of_silence_is_none_and_nan_stays_nan() -> None:
     assert true_peak_db(np.zeros((44100, 2)), 44100) is None
     broken = np.zeros((44100, 2))
@@ -272,10 +275,9 @@ def test_true_peak_of_silence_is_none_and_nan_stays_nan() -> None:
     assert broken_peak is not None and math.isnan(broken_peak)
 
 
-def test_true_peak_sees_an_impulse_at_every_block_edge(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_true_peak_sees_an_impulse_at_every_block_edge() -> None:
     rate = 44100
-    monkeypatch.setattr(loudness, "BLOCK_SECONDS", 1)
-    step = loudness.BLOCK_SECONDS * rate
+    step = loudness.FILTER_BLOCK
     for position in (0, 1, 50, step - 3, step, step + 1, step + 41, 3 * step - 1, 3 * step):
         array = np.zeros((3 * step + 123, 2))
         array[position, 0] = 0.7

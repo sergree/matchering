@@ -25,7 +25,7 @@ import soundfile as sf
 from .log import debug
 
 DITHER_BITS = {"PCM_16": 16, "PCM_24": 24}
-DITHER_BLOCK = 65536
+DITHER_BLOCK = 8192
 DITHER_SEED = 2016
 
 

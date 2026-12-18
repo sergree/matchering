@@ -54,6 +54,7 @@ NATIVE: dict[str, Literal["int16", "int32", "float32", "float64"]] = {
 AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".aif", ".aiff", ".ogg", ".oga", ".opus"}
 # Lines of the library's debug log that count what happened
 FIR_LINE = "FIR for the matching EQ"
+CONVOLUTION_LINE = "Convolving the TARGET audio with calculated FIRs..."
 RESAMPLING_LINE = "Resampling "
 LIMITER_STARTED = "The limiter is started"
 LIMITER_APPLIED = "Finalizing the gain envelope..."
@@ -108,6 +109,11 @@ def add_tolerance_options(parser: argparse.ArgumentParser) -> None:
         "--resample-tolerance",
         action="store_true",
         help="apply the same limits only to cases where the base resampled audio",
+    )
+    parser.add_argument(
+        "--convolution-tolerance",
+        action="store_true",
+        help="allow rounding in masters after EQ convolution, keeping previews and intermediates strict",
     )
 
 

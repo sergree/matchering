@@ -373,6 +373,7 @@ def main() -> int:
                 redact,
                 plan,
                 resample_tolerance=args.resample_tolerance,
+                convolution_tolerance=args.convolution_tolerance,
             )
             problems += foreign_packages(work / label / "base", work / "venv-base", "base")
             problems += foreign_packages(work / label / "candidate", source, "candidate")

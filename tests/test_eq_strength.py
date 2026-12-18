@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 import pytest
 import soundfile as sf
-from scipy import interpolate
+from scipy import interpolate, signal
 
 import matchering
 import matchering.stages
@@ -33,6 +33,18 @@ from matchering.log import Code
 from matchering.stage_helpers import ReferenceAnalysis, analyze_levels, match_frequencies, normalize_reference
 
 STRENGTHS = [0.0, 0.25, 0.5, 0.75, 1.0]
+
+
+def test_block_convolution_preserves_alignment_and_both_channels() -> None:
+    rng = np.random.default_rng(42)
+    mid, side = rng.normal(size=(2, 200_013))
+    mid_fir, side_fir = rng.normal(scale=0.01, size=(2, 4096))
+    expected_mid = signal.fftconvolve(mid, mid_fir, "same")
+    expected_side = signal.fftconvolve(side, side_fir, "same")
+
+    stereo, filtered_mid = match_frequencies.convolve(mid, mid_fir, side, side_fir)
+    np.testing.assert_allclose(filtered_mid, expected_mid, rtol=0, atol=1e-13)
+    np.testing.assert_allclose(stereo, ms_to_lr(expected_mid, expected_side), rtol=0, atol=1e-13)
 
 
 def test_full_strength_is_the_default(audio, studio) -> None:
@@ -67,15 +79,20 @@ def test_zero_strength_skips_the_eq(audio, studio, log, monkeypatch: pytest.Monk
 
         return wrapper
 
-    monkeypatch.setattr(matchering.stages, "get_fir", counted("fir", matchering.stages.get_fir))
+    profile = matchering.analyze([audio.reference, audio.other_reference])
+    monkeypatch.setattr(match_frequencies, "average_fft", counted("fft", match_frequencies.average_fft))
+    monkeypatch.setattr(match_frequencies, "fir_from_spectrum", counted("fir", match_frequencies.fir_from_spectrum))
     monkeypatch.setattr(matchering.stages, "convolve", counted("convolve", matchering.stages.convolve))
 
-    studio.master(audio.target, audio.reference, "none.wav", Config(eq_strength=0.0))
+    studio.master(audio.target, profile, "none.wav", Config(eq_strength=0.0))
     assert calls == []
     assert f"{Code.INFO_MATCHING_FREQS.value}: Matching frequencies" not in log.info
 
-    studio.master(audio.target, audio.reference, "full.wav", Config())
-    assert calls == ["fir", "fir", "convolve"]
+    studio.master(audio.target, profile, "full.wav", Config())
+    # One spectrum per channel, one filter per channel and active reference
+    assert calls.count("fft") == 2
+    assert calls.count("fir") == 4
+    assert calls.count("convolve") == 1
     assert f"{Code.INFO_MATCHING_FREQS.value}: Matching frequencies" in log.info
 
 

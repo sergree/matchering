@@ -38,6 +38,15 @@ def test_limiter_applies_the_same_gain_to_every_channel(channels, dtype) -> None
     assert np.array_equal(limited, np.repeat(expected[:, None], channels, axis=1))
 
 
+def test_limiter_bypasses_rounding_noise_at_the_threshold() -> None:
+    config = Config()
+    audio = np.zeros((SAMPLE_RATE, 2))
+    audio[0, 1] = config.threshold * 1.000009
+    assert limit(audio, config) is audio
+    audio[-1, 0] = config.threshold * 1.000011
+    assert np.abs(limit(audio, config)).max() <= config.threshold + 1e-12
+
+
 def test_limiter_leaves_its_input_untouched() -> None:
     array = np.random.default_rng(6).standard_normal((SAMPLE_RATE, 2)) * 1.5
     before = array.copy()

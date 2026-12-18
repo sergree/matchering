@@ -74,9 +74,18 @@ def get_fir(
     name: str,
     config: Config,
 ) -> np.ndarray:
+    spectrum = average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
+    return fir_from_spectrum(spectrum, reference_average_fft, name, config)
+
+
+def fir_from_spectrum(
+    target_average_fft: np.ndarray,
+    reference_average_fft: np.ndarray,
+    name: str,
+    config: Config,
+) -> np.ndarray:
     debug(f"Calculating the {name} FIR for the matching EQ...")
 
-    target_average_fft = average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
     if name == "mid":
         # The signal can fall entirely outside the FFT windows
         if not target_average_fft.any():
@@ -84,8 +93,7 @@ def get_fir(
         if not reference_average_fft.any():
             raise ModuleError(Code.ERROR_REFERENCE_HAS_NO_SIGNAL)
 
-    np.maximum(config.min_value, target_average_fft, out=target_average_fft)
-    matching_fft = reference_average_fft / target_average_fft
+    matching_fft = reference_average_fft / np.maximum(config.min_value, target_average_fft)
     if config.eq_strength != 1.0:
         # For a mono reference, zero raised to any positive power would collapse stereo immediately
         if not reference_average_fft.any():
@@ -133,8 +141,8 @@ def convolve(
 ) -> tuple[np.ndarray, np.ndarray]:
     debug("Convolving the TARGET audio with calculated FIRs...")
     timer = time()
-    result_mid = signal.fftconvolve(target_mid, mid_fir, "same")
-    result_side = signal.fftconvolve(target_side, side_fir, "same")
+    result_mid = signal.oaconvolve(target_mid, mid_fir, "same")
+    result_side = signal.oaconvolve(target_side, side_fir, "same")
     __warn_on_stereo_widening(target_mid, target_side, result_mid, result_side)
     debug(f"The convolution is done in {time() - timer:.2f} seconds")
 

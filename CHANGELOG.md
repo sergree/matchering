@@ -24,12 +24,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `Report.to_dict()` and CLI reports, each result has a `dither` field that shows whether dither was applied. CLI reports also include the actual `sample_rate` and `fft_size` for each processed track.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
 - The package includes a `py.typed` marker so type checkers can use its annotations.
-- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare undithered output with 2.0.6, bit for bit when no resampling is needed.
+- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare undithered output with 2.0.6 using [documented limits](tools/regress/README.md).
 
 ### Changed
 
 - Matchering now resamples audio in blocks using NumPy and the same [`kaiser_best` filter](https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18) as 2.0.6. In our [Windows benchmark](tools/measure/RESAMPLING.md), converting 15 minutes of stereo audio from 48 to 44.1 kHz took 3.32 seconds, down from 24.48. Small rounding differences are possible. Matchering no longer requires `resampy`, `numba`, or `llvmlite`.
 - Matchering now smooths EQ curves with NumPy and SciPy. On the default frequency grid, it reuses the LOWESS weights across mid and side and between tracks. Matchering no longer requires `statsmodels` or `pandas`.
+- Matchering reuses the target spectra across references, allocates fewer temporary arrays in the limiter, and processes dither and loudness measurements in smaller blocks.
+- The matching EQ now uses overlap-add convolution to process long tracks faster. Rounding can affect the last bit of some samples.
 - Matchering now depends on `rich` for interactive CLI output.
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.

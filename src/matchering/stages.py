@@ -30,9 +30,9 @@ from .stage_helpers import (
     analyze_levels,
     convolve,
     get_average_rms,
-    get_fir,
     get_lpis_and_match_rms,
     get_rms_c_and_amplify_pair,
+    match_frequencies,
     measure_reference,
     normalize_reference,
 )
@@ -153,11 +153,15 @@ def _match_firs(
     active = [
         (analysis, weight) for analysis, weight in zip(levels.analyses, reference_weights, strict=False) if weight != 0
     ]
+    mid = match_frequencies.average_fft(levels.loud_mid, config.internal_sample_rate, config.fft_size)
     mid_fir = sum(
-        get_fir(levels.loud_mid, analysis.mid_average_fft, "mid", config) * weight for analysis, weight in active
+        match_frequencies.fir_from_spectrum(mid, analysis.mid_average_fft, "mid", config) * weight
+        for analysis, weight in active
     )
+    side = match_frequencies.average_fft(levels.loud_side, config.internal_sample_rate, config.fft_size)
     side_fir = sum(
-        get_fir(levels.loud_side, analysis.side_average_fft, "side", config) * weight for analysis, weight in active
+        match_frequencies.fir_from_spectrum(side, analysis.side_average_fft, "side", config) * weight
+        for analysis, weight in active
     )
 
     return np.asarray(mid_fir), np.asarray(side_fir)
