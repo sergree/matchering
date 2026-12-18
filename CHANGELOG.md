@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Two standalone packages, [Matchering Resampler](packages/matchering-resampler) for audio and [Matchering LOWESS](packages/matchering-lowess) for evenly spaced data. Installing Matchering brings in both.
+
 - Run `uvx matchering mix.wav reference.wav master.wav` to master a track from the command line. The new CLI accepts the original `mg_cli.py` flags as well as `--no-limiter` and `--dont-normalize`. It supports batch processing, multiple bit depths in one pass, WAV previews, and live progress. Use `--force` to overwrite existing results.
 - `process()` now accepts a list of tracks in `reference`. You can still pass a single file path (including a `bytes` path) or a file-like object. ([#82](https://github.com/sergree/matchering/pull/82), [@soundsnep](https://github.com/soundsnep))
 - `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. `process()` and `analyze()` convert NumPy scalar weights to Python numbers so a saved profile reproduces the same mix. Invalid weights raise `ModuleError` with code `4105`.

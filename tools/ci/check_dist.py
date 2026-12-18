@@ -36,7 +36,11 @@ from pathlib import Path
 
 import yaml
 
-NAME = "matchering"
+PROJECTS = {
+    "matchering": Path("."),
+    "matchering-resampler": Path("packages/matchering-resampler"),
+    "matchering-lowess": Path("packages/matchering-lowess"),
+}
 
 
 class CheckError(Exception):
@@ -56,13 +60,6 @@ class StrictLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def file_version(path: Path, suffix: str) -> str:
-    parts = path.name[: -len(suffix)].split("-")
-    if len(parts) < 2 or parts[0] != NAME:
-        raise CheckError(f"{path.name}: expected {NAME}-<version>{suffix}")
-    return parts[1]
-
-
 def archives(dist: Path) -> tuple[Path, Path]:
     # uv leaves a .gitignore in dist; hidden files are never uploaded
     inside = sorted(path.name for path in dist.iterdir() if not path.name.startswith("."))
@@ -73,8 +70,8 @@ def archives(dist: Path) -> tuple[Path, Path]:
     return dist / wheels[0], dist / sdists[0]
 
 
-def wheel_metadata(wheel: Path) -> str:
-    member = f"{NAME}-{file_version(wheel, '.whl')}.dist-info/METADATA"
+def wheel_metadata(wheel: Path, stem: str) -> str:
+    member = f"{stem}.dist-info/METADATA"
     with zipfile.ZipFile(wheel) as archive:
         try:
             return archive.read(member).decode("utf-8")
@@ -82,8 +79,8 @@ def wheel_metadata(wheel: Path) -> str:
             raise CheckError(f"{wheel.name}: no {member}") from None
 
 
-def sdist_metadata(sdist: Path) -> str:
-    member = f"{NAME}-{file_version(sdist, '.tar.gz')}/PKG-INFO"
+def sdist_metadata(sdist: Path, stem: str) -> str:
+    member = f"{stem}/PKG-INFO"
     with tarfile.open(sdist) as archive:
         try:
             content = archive.extractfile(member)
@@ -94,8 +91,8 @@ def sdist_metadata(sdist: Path) -> str:
         return content.read().decode("utf-8")
 
 
-def load_project() -> dict:
-    return tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+def load_project(root: Path) -> dict:
+    return tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
 def project_version(project: dict) -> str:
@@ -105,7 +102,7 @@ def project_version(project: dict) -> str:
     return version
 
 
-def readme_text(project: dict) -> str | None:
+def readme_text(root: Path, project: dict) -> str | None:
     readme = project.get("readme")
     if isinstance(readme, dict):
         readme = readme.get("file")
@@ -113,7 +110,7 @@ def readme_text(project: dict) -> str | None:
         return None
     if not isinstance(readme, str):
         raise CheckError("pyproject.toml: the readme of [project] is not understood")
-    return Path(readme).read_text(encoding="utf-8").replace("\r\n", "\n")
+    return (root / readme).read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
 def citation_version() -> str:
@@ -127,35 +124,43 @@ def citation_version() -> str:
     return version
 
 
-def checked(metadata: str, archive: str, expected: str) -> str:
+def checked(metadata: str, archive: str, package: str, expected: str) -> str:
     text = metadata.replace("\r\n", "\n")
     parsed = Parser().parsestr(text)
-    if parsed["Name"] != NAME or parsed["Version"] != expected:
-        raise CheckError(f"{archive}: {parsed['Name']} {parsed['Version']} inside, {NAME} {expected} expected")
+    if parsed["Name"] != package or parsed["Version"] != expected:
+        raise CheckError(f"{archive}: {parsed['Name']} {parsed['Version']} inside, {package} {expected} expected")
     return text
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check the wheel and the sdist of a release.")
+    parser.add_argument("--package", choices=PROJECTS, default="matchering")
     parser.add_argument("--version", help="the version both archives must carry (default: the one in pyproject.toml)")
     parser.add_argument("--citation", action="store_true", help="also compare the version in CITATION.cff")
     parser.add_argument("dist", type=Path, help="folder with the wheel and the sdist")
     args = parser.parse_args()
     try:
-        project = load_project()
+        root = PROJECTS[args.package]
+        project = load_project(root)
+        if project.get("name") != args.package:
+            raise CheckError(f"Expected {args.package} in {root / 'pyproject.toml'}")
         version = project_version(project)
         if args.version is not None and args.version != version:
             raise CheckError(f"pyproject.toml says {version}, {args.version} was expected")
-        if args.citation and citation_version() != version:
-            raise CheckError(f"CITATION.cff says {citation_version()}, {version} was expected")
+        if args.citation and args.package == "matchering":
+            citation = citation_version()
+            if citation != version:
+                raise CheckError(f"CITATION.cff says {citation}, {version} was expected")
         wheel, sdist = archives(args.dist)
-        for archive, suffix in ((wheel, ".whl"), (sdist, ".tar.gz")):
-            if file_version(archive, suffix) != version:
-                raise CheckError(f"{archive.name}: {version} was expected")
-        wheel_text = checked(wheel_metadata(wheel), wheel.name, version)
-        if wheel_text != checked(sdist_metadata(sdist), sdist.name, version):
+        stem = f"{args.package.replace('-', '_')}-{version}"
+        if wheel.name != f"{stem}-py3-none-any.whl":
+            raise CheckError(f"{wheel.name}: {version} was expected for {args.package} (py3-none-any)")
+        if sdist.name != f"{stem}.tar.gz":
+            raise CheckError(f"{sdist.name}: {version} was expected for {args.package}")
+        wheel_text = checked(wheel_metadata(wheel, stem), wheel.name, args.package, version)
+        if wheel_text != checked(sdist_metadata(sdist, stem), sdist.name, args.package, version):
             raise CheckError("the wheel and the sdist carry different metadata")
-        readme = readme_text(project)
+        readme = readme_text(root, project)
         if readme is not None and wheel_text.partition("\n\n")[2].rstrip("\n") != readme.rstrip("\n"):
             raise CheckError(f"{wheel.name}: the README inside differs from {project['readme']}")
     except (

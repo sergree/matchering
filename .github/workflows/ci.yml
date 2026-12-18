@@ -33,24 +33,28 @@ jobs:
         run: uvx cffconvert@2.0.0 --validate
 
   build:
-    name: Build
+    name: Build ${{ matrix.package }}
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [matchering, matchering-resampler, matchering-lowess]
+    env:
+      PACKAGE: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
-      # The dev group brings PyYAML for the check below. The dependencies of the package are not needed.
       - run: uv sync --locked --only-dev
-      - run: uv build
+      - run: uv build --package "$PACKAGE" --no-sources --out-dir dist
       - run: uvx twine@7.0.0 check --strict dist/*
-      # Run the CLI from the wheel before publishing it
-      - run: uvx --from dist/*.whl matchering --help
-      # The version of CITATION.cff must equal the version of pyproject.toml.
-      - run: uv run --no-sync python tools/ci/check_dist.py --citation dist
+      - run: uv run --no-sync python tools/ci/check_dist.py --package "$PACKAGE" --citation dist
+      - name: Run the package tests without Matchering
+        if: matrix.package != 'matchering'
+        run: uv run --no-project --isolated --with dist/*.whl --with "pytest>=9" python -m pytest "packages/$PACKAGE/tests"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist
+          name: dist-${{ matrix.package }}
           path: dist
           if-no-files-found: error
 
@@ -76,10 +80,11 @@ jobs:
           version: ${{ env.UV_VERSION }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          pattern: dist-matchering*
           path: dist
-      - run: uv sync --locked --no-install-project
-      - name: Install the built wheel instead of the sources
+          merge-multiple: true
+      - run: uv sync --locked --no-install-workspace
+      - name: Install all three wheels instead of the workspace sources
         run: uv pip install --python .venv --no-deps dist/*.whl
       - name: Check Python version
         run: |
@@ -100,6 +105,9 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl
           uv run --no-project --python "$RUNNER_TEMP/wheel" python -c "import matchering; print(matchering.__version__)"
           uv run --no-project --python "$RUNNER_TEMP/wheel" matchering --version
+      - name: Run the CLI from the wheel with both local dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        run: uvx --from dist/matchering-*.whl --with dist/matchering_resampler-*.whl --with dist/matchering_lowess-*.whl matchering --help
 
   stand:
     name: Audio regression and FFmpeg tests
@@ -130,7 +138,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libsndfile1
       - name: Resolve and install the lowest versions, wheels only
         run: uv sync --resolution lowest-direct --upgrade --no-build
-      - name: Compare the installed versions with the declared minimums
+      - run: uv pip check
+      - name: Check dependency minimums and local package versions
         run: uv run --no-sync python tools/ci/check_lowest.py
       - name: Tests against the lowest versions
         run: uv run --no-sync pytest -m "not ffmpeg"

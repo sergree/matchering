@@ -20,7 +20,7 @@ The last lines say it all: `15 cases, 15 passed, 0 failed` (`21 cases` with `--c
 
 While you work, `--quick` runs only the fast synthetic cases (11 of 15, about 3 minutes) and takes neither own tracks nor `--cc0`. Run the full stand once before you hand a change over.
 
-All the cases of one side run in a single process, so the import of the library is paid once. The working tree is put on `PYTHONPATH`. Once the repository has a `pyproject.toml`, it is installed editable into its environment instead, without dependencies, so the package finds its own metadata.
+All the cases of one side run in a single process, so the import of the library is paid once. The working tree is put on `PYTHONPATH`. For a checkout with a `pyproject.toml`, the stand installs Matchering and its local workspace packages in editable mode. It skips dependency resolution so both sides use the same pinned audio libraries.
 
 ## What one case checks
 

@@ -129,7 +129,9 @@ def install_candidate(python: Path, repo: Path, network: list[str]) -> bool:
     An editable install without dependencies gives it that metadata and keeps the working tree live."""
     if not (repo / "pyproject.toml").is_file():
         return False
-    run(["uv", "pip", "install", *network, "--python", str(python), "--no-deps", "--editable", str(repo)])
+    projects = [repo, *(p.parent for p in sorted((repo / "packages").glob("*/pyproject.toml")))]
+    editable = [arg for path in projects for arg in ("--editable", str(path))]
+    run(["uv", "pip", "install", *network, "--python", str(python), "--no-deps", *editable])
     return True
 
 
