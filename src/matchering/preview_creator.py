@@ -78,6 +78,7 @@ def create_preview(
             config.internal_sample_rate,
             preview_target.subtype,
             "target preview",
+            dither=preview_target.dither,
         )
 
     if preview_result:
@@ -87,4 +88,5 @@ def create_preview(
             config.internal_sample_rate,
             preview_result.subtype,
             "result preview",
+            dither=preview_result.dither,
         )

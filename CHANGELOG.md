@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Warning `3005` flags a nearly mono track that the EQ has widened considerably. If you hear more background noise, lower `eq_strength`.
 - `matchering profile a.wav b.wav -o mix.mgprofile` saves a reusable profile. Use it in place of a reference track. Repeat `--reference` to add tracks or profiles, set their weights with `--weights-levels` and `--weights-frequencies`, and adjust the EQ with `--eq-strength`.
 - `--report report.json` writes one JSON report for a track or an entire batch and adds loudness and true peak to the CLI summary. These measurements are off by default.
+- `--sample-rate` sets the output sample rate in Hz (default 44100). Use `auto` to match each target, including tracks decoded by FFmpeg. Both modes support 32000, 44100, 48000, 88200, 96000, 176400, and 192000 Hz. MP3 output supports only the first three. Use `matchering profile --sample-rate N` to create a profile at a specific rate. ([matchering-cli#6](https://github.com/sergree/matchering-cli/pull/6), [@mlavrinenko](https://github.com/mlavrinenko))
+- `Config(fft_size="auto")` uses 8192 samples at 88.2 and 96 kHz, 16384 at 176.4 and 192 kHz, and 4096 at other rates. This preserves bass resolution at higher sample rates. The CLI selects the FFT size automatically. The Python API still defaults to 4096.
+- Enable TPDF dither for 16-bit and 24-bit PCM output with `--dither` in the CLI or `dither=True` in `Result`, `pcm16()`, or `pcm24()`. Dither is off by default. Floating-point, MP3, and Ogg Vorbis output ignore this setting. ([#27](https://github.com/sergree/matchering/issues/27))
+- In `Report.to_dict()` and CLI reports, each result has a `dither` field that shows whether dither was applied. CLI reports also include the actual `sample_rate` and `fft_size` for each processed track.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
 - The package includes a `py.typed` marker so type checkers can use its annotations.
 - Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare the output with 2.0.6 bit for bit.
@@ -30,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
 - `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.
+- The CLI explains how to resolve sample rate and FFT size mismatches when using a profile (error `4108`).
 - The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.
 - Package metadata now identifies the license as `GPL-3.0-or-later` using SPDX.
 

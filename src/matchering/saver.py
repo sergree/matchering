@@ -17,20 +17,55 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import os
+from collections.abc import Iterator
 
 import numpy as np
 import soundfile as sf
 
 from .log import debug
 
+DITHER_BITS = {"PCM_16": 16, "PCM_24": 24}
+DITHER_BLOCK = 65536
+DITHER_SEED = 2016
+
+
+def _dithered(result: np.ndarray, bits: int) -> Iterator[np.ndarray]:
+    """Quantize in blocks using two random draws per sample per channel."""
+    rng = np.random.RandomState(DITHER_SEED)
+    scale = 2 ** (bits - 1)
+    for start in range(0, len(result), DITHER_BLOCK):
+        piece = np.asarray(result[start : start + DITHER_BLOCK], dtype=np.float64)
+        pair = rng.random_sample((*piece.shape, 2))
+        integers = np.floor(piece * scale + 0.5 + (pair[..., 0] - pair[..., 1]))
+        integers = np.clip(integers, -scale, scale - 1).astype(np.int32)
+        if bits == 24:
+            # The upper 24 bits of an int32 carry the samples
+            integers <<= 8
+            yield integers
+        else:
+            yield integers.astype(np.int16)
+
 
 def save(
-    file: str | os.PathLike[str], result: np.ndarray, sample_rate: int, subtype: str, name: str = "result"
+    file: str | os.PathLike[str],
+    result: np.ndarray,
+    sample_rate: int,
+    subtype: str,
+    name: str = "result",
+    dither: bool = False,
 ) -> None:
     name = name.upper()
     debug(f"Saving the {name} {sample_rate} Hz Stereo {subtype} to: '{file}'...")
     folder = os.path.dirname(file)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    sf.write(file, result, sample_rate, subtype)
+    bits = DITHER_BITS.get(subtype.upper()) if dither else None
+    if bits is not None:
+        debug(f"Dithering the {name} with TPDF noise before {subtype}...")
+        channels = 1 if result.ndim == 1 else result.shape[1]
+        with sf.SoundFile(file, "w", samplerate=sample_rate, channels=channels, subtype=subtype) as handle:
+            for integers in _dithered(result, bits):
+                handle.write(integers)
+    else:
+        sf.write(file, result, sample_rate, subtype)
     debug(f"'{file}' is saved")

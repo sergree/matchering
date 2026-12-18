@@ -289,6 +289,7 @@ def process(
             correct_result,
             config.internal_sample_rate,
             required_result.subtype,
+            dither=required_result.dither,
         )
 
     # Creating a preview (if needed)

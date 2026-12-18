@@ -695,7 +695,7 @@ def test_unavailable_duration_does_not_interrupt_a_batch(
             pytest.fail("quiet mode does not need the duration")
         raise RuntimeError("no metadata")
 
-    monkeypatch.setattr(cli, "length", broken_info)
+    monkeypatch.setattr(cli, "duration", broken_info)
     code, _ = run(mixes, audio.reference, masters, *(["-q"] if quiet else []))
     assert code == 0
     assert sorted(p.name for p in masters.iterdir()) == ["a.wav", "b.wav"]
@@ -965,18 +965,21 @@ def test_report_holds_the_track_with_final_paths(audio, tmp_path: Path) -> None:
         "bit_depths": [16, 24],
         "preview": False,
         "internal_sample_rate": 44100,
+        "dither": False,
     }
     assert document["references"] == [str(audio.reference)]
     assert document["weights"] == {"levels": None, "frequencies": None}
     (track,) = document["tracks"]
-    assert set(track) == {"target", "outputs", "status", "warnings", "report"}
+    assert set(track) == {"target", "outputs", "status", "warnings", "report", "sample_rate", "fft_size"}
     assert track["target"] == str(audio.target)
     assert track["status"] == "ok"
     assert track["warnings"] == []
+    assert (track["sample_rate"], track["fft_size"]) == (44100, 4096)
     assert track["outputs"] == [str(tmp_path / "a.16.wav"), str(tmp_path / "a.24.wav")]
     # The private temporary folder of the run never shows up
     results = track["report"]["results"]
     assert sorted(Path(item["file"]).name for item in results) == ["a.16.wav", "a.24.wav"]
+    assert [item["dither"] for item in results] == [False, False]
     assert Path(results[0]["file"]) == tmp_path / "a.16.wav"
     loudness = results[0]["loudness"]
     target = track["report"]["target"]
@@ -1296,3 +1299,346 @@ def test_batch_without_report_does_not_collect_eq_arrays(
 
     monkeypatch.setattr(cli, "final_report", fail)
     assert run(folder, audio.reference, tmp_path / "out")[0] == 0
+
+
+def test_sample_rate_and_dither_flags_are_parsed() -> None:
+    parser = cli.build_parser()
+    plain = parser.parse_args(["a.wav", "b.wav", "c.wav"])
+    assert plain.sample_rate is None and plain.dither is False
+    assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--sample-rate", "48000"]).sample_rate == 48000
+    assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--sample-rate", "auto"]).sample_rate == "auto"
+    assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--dither"]).dither
+    assert not parser.parse_args(["a.wav", "b.wav", "c.wav", "--dither", "--no-dither"]).dither
+    with pytest.raises(SystemExit) as stopped:
+        parser.parse_args(["a.wav", "b.wav", "c.wav", "--sample-rate", "4410"])
+    assert stopped.value.code == 2
+
+
+def test_a_chosen_sample_rate_gives_the_same_bytes_as_the_library(audio, tmp_path: Path) -> None:
+    result = tmp_path / "master.wav"
+    code, out = run(audio.target, audio.reference, result, "--sample-rate", "48000")
+    assert code == 0
+    expected = tmp_path / "library.wav"
+    settings = matchering.Config(internal_sample_rate=48000, fft_size="auto")
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(expected))], settings)
+    assert result.read_bytes() == expected.read_bytes()
+    assert out.splitlines()[-1].endswith(f"{result} (0:03, 48000 Hz, 16-bit WAV)")
+
+
+@pytest.mark.parametrize(("target", "rate"), [("target_48k", 48000), ("target", 44100)])
+def test_auto_takes_the_rate_of_the_target(audio, tmp_path: Path, target: str, rate: int) -> None:
+    result = tmp_path / "master.wav"
+    assert run(getattr(audio, target), audio.reference, result, "--sample-rate", "auto")[0] == 0
+    assert sf.info(result).samplerate == rate
+
+
+@pytest.mark.parametrize("strength", ["2", "nan"])
+def test_auto_validates_strength_before_probing_a_batch(
+    audio, tmp_path: Path, strength: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target})
+    report = tmp_path / "report.json"
+    monkeypatch.setattr(cli, "probe_sample_rate", lambda path: pytest.fail(f"probed {path}"))
+    assert run(
+        folder,
+        audio.reference,
+        tmp_path / "out",
+        "--sample-rate",
+        "auto",
+        "--eq-strength",
+        strength,
+        "--report",
+        report,
+    ) == (
+        2,
+        "error: --eq-strength must be between 0 and 1\n",
+    )
+    assert not report.exists()
+
+
+def test_auto_refuses_a_rate_outside_the_list(audio, tmp_path: Path) -> None:
+    odd = tmp_path / "odd.wav"
+    data, _ = sf.read(audio.target)
+    sf.write(odd, data, 22050, subtype="FLOAT")
+    result = tmp_path / "master.wav"
+    rates = ", ".join(str(item) for item in cli.SAMPLE_RATES)
+    assert run(odd, audio.reference, result, "--sample-rate", "auto") == (
+        2,
+        f"error: {odd} is at 22050 Hz. Pass --sample-rate to choose one of {rates}\n",
+    )
+    assert not result.exists()
+
+
+def test_mp3_takes_only_its_own_sample_rates(audio, tmp_path: Path) -> None:
+    if not sf.check_format("MP3", "MPEG_LAYER_III"):
+        pytest.skip("this libsndfile cannot write MP3")
+    message = "error: MP3 does not support 96000 Hz. Use 32000, 44100 or 48000 Hz with --sample-rate\n"
+    result = tmp_path / "master.mp3"
+    assert run(audio.target, audio.reference, result, "--sample-rate", "96000") == (2, message)
+    assert not result.exists()
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target})
+    assert run(folder, audio.reference, tmp_path / "out", "--format", "mp3", "--sample-rate", "96000") == (2, message)
+    assert not (tmp_path / "out").exists()
+    assert run(audio.target, audio.reference, tmp_path / "master.wav", "--sample-rate", "96000")[0] == 0
+    # Without the flag the rate is 44100, which MP3 supports
+    assert run(audio.target, audio.reference, tmp_path / "default.mp3")[0] == 0
+
+
+def test_auto_in_a_folder_masters_every_track_at_its_own_rate(
+    audio, track_at, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    high = track_at("high", 96000, 3.0, 220.0, 0.3, 1)
+    # 44.1 kHz, then 96, then 44.1 again, then 48: the references are analyzed once per rate
+    folder = make_folder(
+        tmp_path / "mixes",
+        {"a.wav": audio.target, "b.wav": high, "c.wav": audio.long_target, "d.wav": audio.target_48k},
+    )
+    analyzed: list[int] = []
+    real = cli.analyze
+
+    def spy(source, config, *args, **kwargs):
+        analyzed.append(config.internal_sample_rate)
+        return real(source, config, *args, **kwargs)
+
+    monkeypatch.setattr(cli, "analyze", spy)
+    masters = tmp_path / "masters"
+    report = tmp_path / "report.json"
+    assert run(folder, audio.reference, masters, "--sample-rate", "auto", "--report", report)[0] == 0
+    assert analyzed == [44100, 96000, 48000]
+    names = ("a.wav", "b.wav", "c.wav", "d.wav")
+    assert [sf.info(masters / name).samplerate for name in names] == [44100, 96000, 44100, 48000]
+    # A batch at another rate gives the same bytes as one track through the library
+    tracks = (("a.wav", audio.target, 44100), ("b.wav", high, 96000), ("d.wav", audio.target_48k, 48000))
+    for name, target, rate in tracks:
+        expected = tmp_path / "library.wav"
+        settings = matchering.Config(internal_sample_rate=rate, fft_size="auto")
+        matchering.process(str(target), str(audio.reference), [matchering.pcm16(str(expected))], settings)
+        assert (masters / name).read_bytes() == expected.read_bytes()
+    document = json.loads(report.read_bytes())
+    assert document["settings"]["internal_sample_rate"] == "auto"
+    assert [(t["sample_rate"], t["fft_size"]) for t in document["tracks"]] == [
+        (44100, 4096),
+        (96000, 8192),
+        (44100, 4096),
+        (48000, 4096),
+    ]
+
+
+def test_auto_folder_still_catches_a_copy_of_the_reference(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "mixes", {"song.wav": audio.reference_48k})
+    report = tmp_path / "report.json"
+    assert run(folder, audio.reference_48k, tmp_path / "masters", "--sample-rate", "auto", "--report", report)[0] == 1
+    tracks = json.loads(report.read_bytes())["tracks"]
+    assert tracks[0]["error"]["code"] == 4005
+    assert (tracks[0]["sample_rate"], tracks[0]["fft_size"]) == (48000, 4096)
+    assert not (tmp_path / "masters" / "song.wav").exists()
+
+
+def test_auto_never_looks_at_a_finished_track(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    assert run(folder, audio.reference, tmp_path / "masters", "--sample-rate", "auto")[0] == 0
+    monkeypatch.setattr(cli, "probe_sample_rate", lambda path: pytest.fail(f"looked at {path}"))
+    monkeypatch.setattr(cli, "analyze", lambda *args, **kwargs: pytest.fail("nothing to master, still analyzed"))
+    assert run(folder, audio.reference, tmp_path / "masters", "--sample-rate", "auto")[0] == 0
+
+
+def test_one_unsupported_file_does_not_stop_the_folder(audio, tmp_path: Path) -> None:
+    odd = tmp_path / "odd.wav"
+    data, _ = sf.read(audio.target)
+    sf.write(odd, data, 22050, subtype="FLOAT")
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": odd, "c.wav": audio.long_target})
+    report = tmp_path / "report.json"
+    masters = tmp_path / "masters"
+    code, out = run(folder, audio.reference, masters, "--sample-rate", "auto", "--report", report)
+    assert code == 1
+    rates = ", ".join(str(item) for item in cli.SAMPLE_RATES)
+    message = f"{folder / 'b.wav'} is at 22050 Hz. Pass --sample-rate to choose one of {rates}"
+    assert f"error: {message}" in out
+    assert sorted(path.name for path in masters.iterdir()) == ["a.wav", "c.wav"]
+    tracks = json.loads(report.read_bytes())["tracks"]
+    assert [track["status"] for track in tracks] == ["ok", "error", "ok"]
+    assert tracks[1]["error"] == {"code": None, "message": message}
+    assert "report" not in tracks[1]
+
+
+def test_mp3_with_auto_fails_for_one_track_only(audio, track_at, tmp_path: Path) -> None:
+    if not sf.check_format("MP3", "MPEG_LAYER_III"):
+        pytest.skip("this libsndfile cannot write MP3")
+    high = track_at("high", 96000, 3.0, 220.0, 0.3, 1)
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": high})
+    out = tmp_path / "out"
+    report = tmp_path / "report.json"
+    assert run(folder, audio.reference, out, "--format", "mp3", "--sample-rate", "auto", "--report", report)[0] == 1
+    assert sorted(path.name for path in out.iterdir()) == ["a.mp3"]
+    first, second = json.loads(report.read_bytes())["tracks"]
+    assert (first["status"], second["status"], second["error"]["code"]) == ("ok", "error", None)
+    assert (
+        second["error"]["message"] == "MP3 does not support 96000 Hz. Use 32000, 44100 or 48000 Hz with --sample-rate"
+    )
+
+
+def test_a_profile_of_another_rate_gets_a_hint(audio, tmp_path: Path) -> None:
+    low, high = tmp_path / "low.mgprofile", tmp_path / "high.mgprofile"
+    for path, rate in ((low, "48000"), (high, "96000")):
+        assert run("profile", audio.reference, "-o", path, "--sample-rate", rate, "-q")[0] == 0
+    assert run(audio.target, high, tmp_path / "a.wav", "-q") == (
+        1,
+        "error 4108: The REFERENCE profile uses a different sample rate or FFT size: "
+        f"{high}\n"
+        f"Profile {high} uses 96000 Hz and an FFT size of 8192. Use --sample-rate 96000 or recreate the profile "
+        "from the original audio with matchering profile ... --sample-rate 44100\n",
+    )
+    assert run(audio.target, low, tmp_path / "b.wav", "--sample-rate", "96000", "-q") == (
+        1,
+        "error 4108: The REFERENCE profile uses a different sample rate or FFT size: "
+        f"{low}\n"
+        f"Profile {low} uses 48000 Hz and an FFT size of 4096. Use --sample-rate 48000 or recreate the profile "
+        "from the original audio with matchering profile ... --sample-rate 96000\n",
+    )
+    assert not (tmp_path / "a.wav").exists() and not (tmp_path / "b.wav").exists()
+
+
+@pytest.mark.parametrize(
+    ("rate", "size", "extension"), [(22050, 4096, "wav"), (96000, 4096, "wav"), (96000, 8192, "mp3")]
+)
+def test_profile_hint_only_suggests_usable_rates(audio, tmp_path: Path, rate: int, size: int, extension: str) -> None:
+    if extension == "mp3" and not sf.check_format("MP3", "MPEG_LAYER_III"):
+        pytest.skip("this libsndfile cannot write MP3")
+    profile = tmp_path / "custom.mgprofile"
+    matchering.analyze(audio.reference, matchering.Config(rate, fft_size=size)).save(profile)
+    status, message = run(audio.target, profile, tmp_path / f"master.{extension}", "-q")
+    assert status == 1 and "4108" in message
+    assert f"--sample-rate {rate}" not in message
+    assert "matchering profile ... --sample-rate 44100" in message
+
+
+def test_a_profile_with_a_different_fft_size_must_be_recreated(audio, tmp_path: Path) -> None:
+    odd = tmp_path / "odd.mgprofile"
+    matchering.analyze(str(audio.reference), matchering.Config(fft_size=2048)).save(odd)
+    good = tmp_path / "good.mgprofile"
+    matchering.analyze(str(audio.other_reference)).save(good)
+    assert run(audio.target, good, tmp_path / "a.wav", "--reference", odd, "-q") == (
+        1,
+        "error 4108: The REFERENCE profile uses a different sample rate or FFT size: "
+        f"{good}, {odd}\n"
+        f"Profile {odd} uses 44100 Hz and an FFT size of 2048. "
+        "Recreate the profile from the original audio with matchering profile ... --sample-rate 44100\n",
+    )
+    assert not (tmp_path / "a.wav").exists()
+
+
+def test_a_rate_change_is_not_suggested_when_another_profile_matches(audio, tmp_path: Path) -> None:
+    good = tmp_path / "good.mgprofile"
+    matchering.analyze(str(audio.other_reference)).save(good)
+    other = tmp_path / "other.mgprofile"
+    matchering.analyze(str(audio.reference), matchering.Config(internal_sample_rate=48000, fft_size="auto")).save(other)
+    # Moving to 48000 Hz would fit the second profile and break the first one
+    assert run(audio.target, good, tmp_path / "a.wav", "--reference", other, "-q") == (
+        1,
+        "error 4108: The REFERENCE profile uses a different sample rate or FFT size: "
+        f"{good}, {other}\n"
+        f"Profile {other} uses 48000 Hz and an FFT size of 4096. "
+        "Recreate the profile from the original audio with matchering profile ... --sample-rate 44100\n",
+    )
+    assert not (tmp_path / "a.wav").exists()
+
+
+def test_a_profile_can_be_made_for_another_sample_rate(audio, tmp_path: Path) -> None:
+    profile = tmp_path / "high.mgprofile"
+    assert run("profile", audio.reference, "-o", profile, "--sample-rate", "96000")[0] == 0
+    loaded = matchering.Profile.load(profile)
+    assert (loaded.internal_sample_rate, loaded.fft_size) == (96000, 8192)
+    result, expected = tmp_path / "master.wav", tmp_path / "library.wav"
+    assert run(audio.target, profile, result, "--sample-rate", "96000")[0] == 0
+    settings = matchering.Config(internal_sample_rate=96000, fft_size="auto")
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(expected))], settings)
+    assert result.read_bytes() == expected.read_bytes()
+    for value in ("auto", "4410"):
+        with pytest.raises(SystemExit) as stopped:
+            cli.main(["profile", str(audio.reference), "-o", str(tmp_path / "x.mgprofile"), "--sample-rate", value])
+        assert stopped.value.code == 2
+    assert not (tmp_path / "x.mgprofile").exists()
+
+
+def test_dither_flag_reaches_the_results(audio, tmp_path: Path) -> None:
+    plain, dithered, expected = tmp_path / "plain.wav", tmp_path / "dithered.wav", tmp_path / "library.wav"
+    assert run(audio.target, audio.reference, plain)[0] == 0
+    assert run(audio.target, audio.reference, tmp_path / "off.wav", "--no-dither")[0] == 0
+    assert run(audio.target, audio.reference, dithered, "--dither")[0] == 0
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(expected), dither=True)])
+    assert dithered.read_bytes() == expected.read_bytes()
+    # Dither is off by default
+    assert plain.read_bytes() == (tmp_path / "off.wav").read_bytes() != dithered.read_bytes()
+
+
+def test_dither_in_a_folder(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target})
+    masters, report = tmp_path / "masters", tmp_path / "report.json"
+    options = ["--format", "flac", "-b", "24", "--dither", "--report", report]
+    assert run(folder, audio.reference, masters, *options)[0] == 0
+    expected = tmp_path / "library.flac"
+    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm24(str(expected), dither=True)])
+    written = sf.read(masters / "a.flac", dtype="int32", always_2d=True)[0]
+    assert np.array_equal(written, sf.read(expected, dtype="int32", always_2d=True)[0])
+    document = json.loads(report.read_bytes())
+    assert document["settings"]["dither"] is True
+    assert document["tracks"][0]["report"]["results"][0]["dither"] is True
+
+
+def test_cli_previews_are_never_dithered(audio, tmp_path: Path) -> None:
+    assert run(audio.target, audio.reference, tmp_path / "a.wav", "--preview")[0] == 0
+    assert run(audio.target, audio.reference, tmp_path / "b.wav", "--preview", "--dither")[0] == 0
+    assert (tmp_path / "a.preview.wav").read_bytes() == (tmp_path / "b.preview.wav").read_bytes()
+    assert (tmp_path / "a.wav").read_bytes() != (tmp_path / "b.wav").read_bytes()
+
+
+def test_cli_explains_when_dither_is_skipped(audio, tmp_path: Path) -> None:
+    code, out = run(audio.target, audio.reference, tmp_path / "float.wav", "--dither", "-b", "32")
+    assert code == 0 and cli.DITHER_NOTE in out
+    code, out = run(audio.target, audio.reference, tmp_path / "plain.wav", "--dither")
+    assert code == 0 and cli.DITHER_NOTE not in out
+    if sf.check_format("MP3", "MPEG_LAYER_III"):
+        report = tmp_path / "report.json"
+        assert run(audio.target, audio.reference, tmp_path / "master.mp3", "--dither", "--report", report)[0] == 0
+        document = json.loads(report.read_bytes())
+        assert document["settings"]["dither"] is True
+        # The report says what really happened to the file
+        assert document["tracks"][0]["report"]["results"][0]["dither"] is False
+
+
+def test_a_failed_reference_analysis_is_not_repeated(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    bad = tmp_path / "bad.wav"
+    bad.write_bytes(b"not audio")
+    attempts: list[str] = []
+    real = cli.analyze
+
+    def spy(source, *args, **kwargs):
+        attempts.append(str(source))
+        return real(source, *args, **kwargs)
+
+    monkeypatch.setattr(cli, "analyze", spy)
+    report = tmp_path / "report.json"
+    code, out = run(folder, bad, tmp_path / "masters", "--report", report)
+    assert code == 1 and attempts == [str(bad)]
+    assert out.count("error 4101") == 1
+    assert [track["error"]["code"] for track in json.loads(report.read_bytes())["tracks"]] == [4101, 4101]
+
+
+def test_the_probe_decodes_one_frame_through_a_pipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+    buffer = io.BytesIO()
+    sf.write(buffer, np.zeros((441, 2)), 88200, format="WAV", subtype="PCM_16")
+
+    class Decoded:
+        stdout = buffer.getvalue()
+
+    def fake(command, **kwargs):
+        commands.append(command)
+        return Decoded()
+
+    monkeypatch.setattr(cli.subprocess, "run", fake)
+    odd = tmp_path / "odd.m4a"
+    odd.write_bytes(b"not audio")
+    assert cli.probe_sample_rate(odd) == 88200
+    assert commands == [["ffmpeg", "-nostdin", "-v", "error", "-i", str(odd), "-frames:a", "1", "-f", "wav", "pipe:1"]]

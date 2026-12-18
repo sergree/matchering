@@ -216,6 +216,47 @@ def test_config_error_is_an_assertion_error_and_a_value_error() -> None:
         LimiterConfig(attack=0)
 
 
+AUTO_FFT_SIZES = [
+    pytest.param(32000, 4096, id="32000"),
+    pytest.param(44100, 4096, id="44100"),
+    pytest.param(48000, 4096, id="48000"),
+    pytest.param(88200, 8192, id="88200"),
+    pytest.param(96000, 8192, id="96000"),
+    pytest.param(176400, 16384, id="176400"),
+    pytest.param(192000, 16384, id="192000"),
+    pytest.param(22050, 4096, id="other-rate"),
+]
+
+
+@pytest.mark.parametrize(("rate", "fft_size"), AUTO_FFT_SIZES)
+def test_auto_fft_size_follows_the_sample_rate(rate: int, fft_size: int) -> None:
+    config = Config(internal_sample_rate=rate, fft_size="auto")
+    assert config.fft_size == fft_size
+    assert type(config.fft_size) is int
+
+
+def test_the_fft_size_default_is_unchanged() -> None:
+    # Only explicit automatic sizing should change an existing call
+    assert Config(fft_size="auto").fft_size == 4096
+    assert Config(internal_sample_rate=96000).fft_size == 4096
+    assert Config(96000, max_piece_size=0.06).fft_size == 4096
+    assert Config(internal_sample_rate=96000, fft_size=2048).fft_size == 2048
+
+
+def test_auto_fft_size_is_resolved_before_the_length_checks() -> None:
+    # 0.06 s leaves room for 4096 samples at 96 kHz, not for 8192
+    with pytest.raises(ConfigError, match='"max_piece_size" must be greater than "fft_size" / "internal_sample_rate"'):
+        Config(96000, max_piece_size=0.06, fft_size="auto")
+
+
+def test_only_untested_sample_rates_print_the_warning(log) -> None:
+    Config(internal_sample_rate=48000, fft_size="auto")
+    Config(internal_sample_rate=96000, fft_size="auto")
+    assert not log.debug_text()
+    Config(internal_sample_rate=88200, fft_size="auto")
+    assert "has not been tested properly" in log.debug_text()
+
+
 OPTIMIZED_CHILD = """
 import sys
 import matchering as mg

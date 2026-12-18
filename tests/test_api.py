@@ -135,11 +135,18 @@ SIGNATURES = [
     ),
     pytest.param(
         Result.__init__,
-        [("self", EMPTY), ("file", EMPTY), ("subtype", EMPTY), ("use_limiter", True), ("normalize", True)],
+        [
+            ("self", EMPTY),
+            ("file", EMPTY),
+            ("subtype", EMPTY),
+            ("use_limiter", True),
+            ("normalize", True),
+            ("dither", False),
+        ],
         id="Result",
     ),
-    pytest.param(pcm16, [("file", EMPTY)], id="pcm16"),
-    pytest.param(pcm24, [("file", EMPTY)], id="pcm24"),
+    pytest.param(pcm16, [("file", EMPTY), ("dither", False)], id="pcm16"),
+    pytest.param(pcm24, [("file", EMPTY), ("dither", False)], id="pcm24"),
 ]
 
 CONFIG_DEFAULTS = {
