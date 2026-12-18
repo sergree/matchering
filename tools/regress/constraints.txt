@@ -1,6 +1,7 @@
-# Pin shared dependencies in both environments. Only the 2.0.6 base needs resampy.
+# Pin shared dependencies in both environments.
 numpy==2.5.5
 scipy==1.18.1
 soundfile==0.14.0
+# Only the 2.0.6 baseline needs these.
 resampy==0.4.3
 statsmodels==0.15.0

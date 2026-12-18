@@ -45,7 +45,6 @@ dependencies = [
     "scipy>=1.9.2",
     "soundfile>=0.11.0",
     "rich>=13.0.0",
-    "statsmodels>=0.13.3",
 ]
 
 [project.urls]

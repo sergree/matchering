@@ -64,7 +64,7 @@ HERE = Path(__file__).resolve().parent
 CONSTRAINTS = HERE / "constraints.txt"
 CASES = HERE / "cases.toml"
 CC_TRACKS = HERE / "cc_tracks.toml"
-DEPENDENCIES = ("numpy", "scipy", "soundfile", "statsmodels")
+DEPENDENCIES = ("numpy", "scipy", "soundfile")
 DEFAULT_BASE = "matchering==2.0.6"
 CC0_FOLDER = "cc0"
 CC_TRACK_KEYS = {"id", "title", "url", "license", "license_url", "sha256", "referer"}

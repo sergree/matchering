@@ -1,6 +1,6 @@
 # Regression stand
 
-The regression suite runs the working tree and a released version of Matchering on the same audio in separate environments. Both use the same versions of shared dependencies. Only the 2.0.6 environment needs `resampy`. The suite disables dither for comparison with 2.0.6. The [dither tests](../../tests/test_dither.py) check the default PCM exports separately.
+The regression suite runs the working tree and a released version of Matchering on the same audio in separate environments. Both use the same versions of shared dependencies. Only the 2.0.6 environment needs `resampy` and `statsmodels`. The suite disables dither for comparison with 2.0.6. The [dither tests](../../tests/test_dither.py) check the default PCM exports separately.
 
 ## Run
 
