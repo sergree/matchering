@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "regress"))
 from common import LIMITER_NOT_NEEDED, LIMITER_STARTED, force_ffmpeg
 
 SAMPLE_SECONDS = 0.05
+STAGE_CODES = {str(code) for code in range(2003, 2011)}
 
 
 def commit_of(info) -> int:
@@ -72,7 +73,7 @@ def main() -> int:
 
     def info(text) -> None:
         text = str(text)
-        if text[:4].isdigit():
+        if text[:4] in STAGE_CODES:
             state["stage"] = text[:4]
         moment, now = time.perf_counter() - started, proc.memory_info()
         samples.append((moment, now.rss, commit_of(now), state["stage"]))

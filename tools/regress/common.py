@@ -55,6 +55,7 @@ AUDIO_EXTENSIONS = {".wav", ".flac", ".mp3", ".aif", ".aiff", ".ogg", ".oga", ".
 FIR_LINE = "FIR for the matching EQ"
 RESAMPLING_LINE = "Resampling "
 LIMITER_STARTED = "The limiter is started"
+LIMITER_APPLIED = "Finalizing the gain envelope..."
 LIMITER_NOT_NEEDED = "The limiter is not needed!"
 # Limits for a change with slightly different arithmetic (a ported smoother, another resampler):
 # an EQ curve may move at most 0.05 dB, the difference of a result must stay below -70 dB,
@@ -93,7 +94,7 @@ class Case:
 
     def expected_checks(self) -> set[str]:
         names = {"hooks_attached", "lowess_seen", "resample_seen"}
-        if self.limiter_used is True:
+        if self.limiter_used is not None:
             names.add("limiter_used")
         names.update(f"log_contains_{number}" for number in range(1, len(self.log_contains) + 1))
         return names
@@ -220,9 +221,19 @@ def force_ffmpeg() -> Callable[[], None]:
     return patcher.stop
 
 
+def limiter_state(lines: list[str]) -> bool | None:
+    """Return None if the log cannot confirm whether limiting was needed."""
+    applied = LIMITER_APPLIED in lines
+    bypassed = LIMITER_NOT_NEEDED in lines
+    if applied == bypassed or not any(line.startswith(LIMITER_STARTED) for line in lines):
+        return None
+    return applied
+
+
 def read_json(path: Path) -> dict | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
     except (OSError, ValueError):
         return None
 

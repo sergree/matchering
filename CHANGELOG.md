@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Run `uvx matchering mix.wav reference.wav master.wav` to master a track from the command line. The new CLI accepts the original `mg_cli.py` flags as well as `--no-limiter` and `--dont-normalize`. It supports batch processing, multiple bit depths in one pass, WAV previews, and live progress. Use `--force` to overwrite existing results.
 - `process()` now accepts a list of tracks in `reference`. You can still pass a single file path (including a `bytes` path) or a file-like object. ([#82](https://github.com/sergree/matchering/pull/82), [@soundsnep](https://github.com/soundsnep))
-- `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. Invalid weights raise `ModuleError` with code `4105`.
+- `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. `process()` and `analyze()` convert NumPy scalar weights to Python numbers so a saved profile reproduces the same mix. Invalid weights raise `ModuleError` with code `4105`.
 - `analyze()` turns one or more reference tracks into a reusable `Profile`. Pass it to `process()` or save it as a `.mgprofile` file. The file stores the analysis and weights as JSON, without the audio. In a list, each profile counts as one reference and splits its weight among its tracks.
 - `Config(eq_strength=...)` adjusts the matching EQ from `0.0` (off) to `1.0` (full strength, the default). Level matching and limiter settings are independent of EQ strength.
 - `process()` now returns a `Report` with gain changes, mid and side EQ curves, peak gain reduction from the limiter, and details for each output. `report.to_dict()` returns a JSON-ready dictionary.
@@ -46,7 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
-- Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet.
+- Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet. Matchering also cleans up partial WAV files after a decoding error.
 - Each `Config` instance now gets its own default limiter settings.
 - Matchering rounds preview lengths, analysis steps, and fade durations to whole samples. Fractional values no longer cause a `TypeError`.
 - On Windows, Matchering now handles non-ASCII file names passed as bytes.

@@ -188,10 +188,10 @@ def test_a_value_of_a_wrong_type_is_not_accepted(factory: Callable[..., Any], se
 @pytest.mark.parametrize("settings", ACCEPTED_SETTINGS)
 def test_config_accepts_valid_settings(settings: dict[str, Any]) -> None:
     config = Config(**settings)
-    assert config.temp_folder == settings.get("temp_folder")
-    assert config.allow_equality == settings.get("allow_equality", False)
-    assert config.internal_sample_rate == settings.get("internal_sample_rate", 44100)
-    assert config.fft_size == settings.get("fft_size", 4096)
+    for name, value in settings.items():
+        if name in {"max_piece_size", "preview_size", "preview_analysis_step", "preview_fade_size"}:
+            value *= config.internal_sample_rate
+        assert getattr(config, name) == value
 
 
 @pytest.mark.parametrize("settings", ACCEPTED_LIMITER_SETTINGS)

@@ -38,8 +38,6 @@ import matchering.dsp
 from common import (
     FIR_LINE,
     IDENTIFIER,
-    LIMITER_NOT_NEEDED,
-    LIMITER_STARTED,
     OUTPUTS,
     PREVIEWS,
     RESAMPLING_LINE,
@@ -49,6 +47,7 @@ from common import (
     force_ffmpeg,
     hide_output_paths,
     keep_text,
+    limiter_state,
     load_cases,
     own_redactor,
 )
@@ -166,11 +165,12 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
         spies.restore()
 
     text = "\n".join(lines)
+    limited = limiter_state(lines)
     checks: dict[str, bool] = {}
     if status == "OK":
         checks["hooks_attached"] = spies.lowess_hooks > 0 and spies.resample_hooks > 0
-        if case.limiter_used is True:
-            checks["limiter_used"] = LIMITER_STARTED in text and LIMITER_NOT_NEEDED not in text
+        if case.limiter_used is not None:
+            checks["limiter_used"] = limited is case.limiter_used
         for number, needle in enumerate(case.log_contains, 1):
             checks[f"log_contains_{number}"] = needle in text
         lowess = sum(FIR_LINE in line for line in lines)
@@ -190,7 +190,7 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
         "files": {name: facts for name in OUTPUTS if (facts := file_facts(out / name)) is not None},
         "lowess_calls": len(spies.lowess),
         "resample_calls": len(spies.resampled),
-        "limiter_needed": status == "OK" and LIMITER_NOT_NEEDED not in text,
+        "limiter_needed": status == "OK" and limited is True,
         "preview_window": window.group(1) if window else None,
     }
     (out / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

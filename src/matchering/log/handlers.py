@@ -16,37 +16,25 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from typing import NamedTuple
+
 from .explanations import get_explanation_handler
 
 
-class __LogHandlers:
-    @staticmethod
-    def __dummy(*args, **kwargs):
-        pass
+def _ignore(*args, **kwargs):
+    pass
 
-    warning_handler = __dummy
-    info_handler = __dummy
-    debug_handler = __dummy
-    explanation_handler = __dummy
 
-    @staticmethod
-    def __check_empty(explicit_handler, default_handler):
-        return explicit_handler or default_handler
+class _Handlers(NamedTuple):
+    warning: Callable = _ignore
+    info: Callable = _ignore
+    debug: Callable = _ignore
+    explain: Callable = _ignore
 
-    @classmethod
-    def set_handlers(
-        cls,
-        default_handler=None,
-        warning_handler=None,
-        info_handler=None,
-        debug_handler=None,
-        show_codes=False,
-    ):
-        default_handler = cls.__check_empty(default_handler, cls.__dummy)
-        cls.warning_handler = cls.__check_empty(warning_handler, default_handler)
-        cls.info_handler = cls.__check_empty(info_handler, default_handler)
-        cls.debug_handler = cls.__check_empty(debug_handler, default_handler)
-        cls.explanation_handler = get_explanation_handler(show_codes=show_codes)
+
+_handlers = _Handlers()
 
 
 def set_handlers(
@@ -54,27 +42,39 @@ def set_handlers(
     warning_handler=None,
     info_handler=None,
     debug_handler=None,
-    show_codes=False,
+    show_codes: bool = False,
 ):
-    __LogHandlers.set_handlers(
-        default_handler=default_handler,
-        warning_handler=warning_handler,
-        info_handler=info_handler,
-        debug_handler=debug_handler,
-        show_codes=show_codes,
+    global _handlers
+    default = default_handler or _ignore
+    _handlers = _Handlers(
+        warning_handler or default,
+        info_handler or default,
+        debug_handler or default,
+        get_explanation_handler(show_codes=show_codes),
     )
 
 
+@contextmanager
+def temporary_handlers(**kwargs) -> Generator[None, None, None]:
+    global _handlers
+    previous = _handlers
+    set_handlers(**kwargs)
+    try:
+        yield
+    finally:
+        _handlers = previous
+
+
 def warning(*args, **kwargs):
-    __LogHandlers.warning_handler(__LogHandlers.explanation_handler(*args, **kwargs))
+    _handlers.warning(_handlers.explain(*args, **kwargs))
 
 
 def info(*args, **kwargs):
-    __LogHandlers.info_handler(__LogHandlers.explanation_handler(*args, **kwargs))
+    _handlers.info(_handlers.explain(*args, **kwargs))
 
 
 def debug(*args, **kwargs):
-    __LogHandlers.debug_handler(*args, **kwargs)
+    _handlers.debug(*args, **kwargs)
 
 
 def debug_line():

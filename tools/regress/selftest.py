@@ -42,6 +42,9 @@ import regress
 import synthetic
 from common import (
     EQ_MAX_DIFF_DB,
+    LIMITER_APPLIED,
+    LIMITER_NOT_NEEDED,
+    LIMITER_STARTED,
     NATIVE,
     TRUE_PEAK_MAX_RISE_DB,
     Case,
@@ -49,6 +52,7 @@ from common import (
     audio_files,
     display_ids,
     keep_text,
+    limiter_state,
     load_cases,
 )
 from compare import Report, check_array, check_preview, compare, show, within_tolerance
@@ -308,6 +312,7 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
             False,
         ),
         ("meta.json missing in the candidate", lambda old, new: (new / "meta.json").unlink(), False, False),
+        ("meta.json is a list", lambda old, new: (new / "meta.json").write_text("[]"), False, False),
         ("meta.json broken", lambda old, new: (new / "meta.json").write_text("{"), False, False),
         ("subfolder inside the case", lambda old, new: (new / "sub").mkdir(), False, False),
         ("run.log missing in the candidate", lambda old, new: (new / "run.log").unlink(), False, False),
@@ -396,7 +401,7 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
 
 
 def preview_rate_checks(work: Path, checker: Checker) -> None:
-    """Found in review, 2026-12-13: the same samples at another sample rate passed as a preview."""
+    """Reject previews with identical samples but different sample rates."""
     data = (np.sin(np.arange(2000) / 7.0) * 8000).astype(np.int16)[:, None].repeat(2, axis=1)
     first, second = work / "rate_44100.wav", work / "rate_48000.wav"
     sf.write(str(first), data, 44100, subtype="PCM_16")
@@ -519,8 +524,7 @@ def own_checks(work: Path, checker: Checker) -> None:
     (out / "pcm16.wav").write_bytes(b"")
     checker.expect("own: an unreadable result fails the case", not compare(out.parent, out.parent)[0]["own_01"].ok)
 
-    # Found in review, 2026-12-13: hiding the stem of a track called target.wav also hit
-    # preview_target.mp3 and the word TARGET, and the logs of the two sides stopped matching
+    # Hiding target.wav must leave preview_target.mp3 and the word TARGET intact
     plain = folder(
         "plain-names",
         '[[case]]\ntarget = "target.wav"\nreference = "reference.wav"\n',
@@ -619,10 +623,19 @@ def limit_checks(work: Path, checker: Checker) -> None:
     )
 
 
+def limiter_checks(checker: Checker) -> None:
+    bypass = Case("quiet", "target", ("reference",), limiter_used=False)
+    checker.expect("bypass requires a recorded check", "limiter_used" in bypass.expected_checks())
+    checker.expect("limiter active", limiter_state([LIMITER_STARTED, LIMITER_APPLIED]) is True)
+    checker.expect("limiter bypassed", limiter_state([LIMITER_STARTED, LIMITER_NOT_NEEDED]) is False)
+    checker.expect("incomplete limiter log", limiter_state([LIMITER_STARTED]) is None)
+    checker.expect(
+        "contradictory limiter log", limiter_state([LIMITER_STARTED, LIMITER_APPLIED, LIMITER_NOT_NEEDED]) is None
+    )
+
+
 def hook_checks(checker: Checker) -> None:
-    """Found in review, 2026-12-13: the intermediates were tied to statsmodels and resampy.
-    They are now taken from two functions of the library itself, so a new LOWESS or a new
-    resampler inside those functions is still seen, with the same arrays on both sides."""
+    """Inspect Matchering's inputs and outputs even when the underlying DSP library changes."""
     import matchering as mg
     import matchering.dsp as dsp
     import matchering.stage_helpers.match_frequencies as match_frequencies
@@ -654,7 +667,7 @@ def hook_checks(checker: Checker) -> None:
 
 
 def plan_checks(work: Path, base: Path, candidate: Path, checker: Checker) -> None:
-    """Found in review, 2026-12-13: a case that did not run on either side was simply not compared."""
+    """Detect missing cases even when both sides skip them."""
     short = next(case for case in load_cases(regress.CASES) if case.identifier == "short")
     _, overall = compare(base, candidate, False, keep_text, {"short": short, "lost": Case("lost", "x", ("y",))})
     checker.expect(
@@ -755,7 +768,6 @@ def cc0_checks(work: Path, checker: Checker) -> None:
             "cc0: the stand says who it is", all(headers["User-agent"] == regress.USER_AGENT for headers in seen)
         )
 
-        # Found in review, 2026-12-13: a connection that drops while the body is read
         class BrokenResponse:
             def __enter__(self):
                 return self
@@ -810,6 +822,7 @@ def main() -> int:
         own_checks(work, checker)
         cc0_checks(work, checker)
         plan_checks(work, base, candidate, checker)
+        limiter_checks(checker)
         hook_checks(checker)
         quick_checks(checker)
         limit_checks(work, checker)

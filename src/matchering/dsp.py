@@ -50,7 +50,7 @@ def count_max_peaks(array: np.ndarray) -> tuple[float, np.intp]:
 
 
 def lr_to_ms(array: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    # Keep the original operation order. (L - R) / 2 can round differently from mid - R.
+    # (L - R) / 2 can round differently from mid - R
     mid = array[:, 0] + array[:, 1]
     mid *= 0.5
     side = mid - array[:, 1]

@@ -22,6 +22,8 @@ import soundfile as sf
 
 from .saver import DITHER_BITS
 
+LIMITED, PLAIN, NORMALIZED = "limited", "plain", "normalized"
+
 
 class Result:
     def __init__(
@@ -49,6 +51,12 @@ class Result:
         self.use_limiter = use_limiter
         self.normalize = normalize
         self.dither = dither
+
+    @property
+    def _variant(self) -> str:
+        if self.use_limiter:
+            return LIMITED
+        return NORMALIZED if self.normalize else PLAIN
 
     @property
     def dithered(self) -> bool:

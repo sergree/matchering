@@ -82,11 +82,10 @@ def test_previews_and_pieces_are_sized_in_seconds_at_other_rates(track_at, log, 
         5 * rate,
         15 * rate,
     )
-    # Assigning the rate after Config(), as the old CLI pull request did, made a 13.78 s preview
+    # Config converts preview durations to sample counts at construction
     target = track_at("long", rate, 36.0, 196.0, 0.3, 5)
     reference = track_at("reference", 48000, 3.5, 330.0, 0.5, 4)
     result, preview = tmp_path / "master.wav", tmp_path / "preview.wav"
-    # A preview and a loudness measurement in one call work at other rates too
     report = matchering.process(
         str(target),
         str(reference),
