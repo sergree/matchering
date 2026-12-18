@@ -17,7 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -110,6 +110,20 @@ def audio(tmp_path_factory: pytest.TempPathFactory) -> Audio:
     return files
 
 
+@pytest.fixture(scope="session")
+def track_at(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Path]:
+    """A track of tones and noise at any sample rate, written once per set of arguments."""
+    folder = tmp_path_factory.mktemp("rates")
+
+    def make(name: str, rate: int, seconds: float, fundamental: float, gain: float, seed: int) -> Path:
+        path = folder / f"{name}_{rate}_{seconds}_{fundamental}_{gain}_{seed}.wav"
+        if not path.exists():
+            sf.write(path, make_track(seconds, fundamental, gain, seed, sample_rate=rate), rate, subtype="FLOAT")
+        return path
+
+    return make
+
+
 class Studio:
     """The results of process() calls in a test folder, kept as float64 arrays."""
 
@@ -138,9 +152,11 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Studio:
     place = Studio(tmp_path)
     save = matchering.core.save
 
-    def spy(file: Any, result: np.ndarray, sample_rate: int, subtype: str, name: str = "result") -> None:
+    def spy(
+        file: Any, result: np.ndarray, sample_rate: int, subtype: str, name: str = "result", dither: bool = False
+    ) -> None:
         place.arrays.append((os.path.basename(os.fspath(file)), np.array(result, copy=True)))
-        save(file, result, sample_rate, subtype, name)
+        save(file, result, sample_rate, subtype, name, dither=dither)
 
     monkeypatch.setattr(matchering.core, "save", spy)
     return place

@@ -16,6 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import io
 import shutil
 import subprocess
 from pathlib import Path
@@ -117,3 +118,75 @@ def test_missing_ffmpeg_is_reported(
         )
     assert str(caught.value).startswith(f"{code.value}: ")
     assert any("ffmpeg is not found in the system" in str(item) for item in log.debug)
+
+
+@pytest.mark.ffmpeg
+@needs_ffmpeg
+def test_auto_reads_the_rate_of_a_file_only_ffmpeg_decodes(audio, tmp_path: Path) -> None:
+    target = tmp_path / "target.m4a"
+    encode_to_m4a(audio.target_48k, target)
+    result = tmp_path / "master.wav"
+    assert cli.main([str(target), str(audio.reference), str(result), "--sample-rate", "auto", "-q"]) == 0
+    assert sf.info(result).samplerate == 48000
+    # If both decoders fail, the sample rate is unknown
+    assert cli.probe_sample_rate(audio.broken) is None
+
+
+def test_auto_does_not_suggest_installing_a_working_decoder(audio, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(cli, "probe_sample_rate", lambda path: None)
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/ffmpeg")
+    stream = io.StringIO()
+    result = tmp_path / "master.wav"
+    code = cli.main([str(audio.broken), str(audio.reference), str(result), "--sample-rate", "auto"], stream=stream)
+    assert code == 2
+    assert stream.getvalue() == f"error: could not read the sample rate of {audio.broken}.\n"
+
+
+@pytest.mark.ffmpeg
+@needs_ffmpeg
+def test_probe_and_loader_select_the_same_audio_stream(audio, tmp_path: Path) -> None:
+    # Use two audio streams with different sample rates
+    first, second = tmp_path / "first.m4a", tmp_path / "second.m4a"
+    encode_to_m4a(audio.target, first)
+    encode_to_m4a(audio.target_48k, second)
+    both = tmp_path / "both.m4a"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            str(first),
+            "-i",
+            str(second),
+            "-map",
+            "0:a",
+            "-map",
+            "1:a",
+            "-c",
+            "copy",
+            "-disposition:a:0",
+            "0",
+            "-disposition:a:1",
+            "default",
+            str(both),
+        ],
+        check=True,
+    )
+    assert cli.probe_sample_rate(both) == matchering.load(str(both), "target", str(tmp_path))[1]
+
+
+def test_auto_explains_when_ffmpeg_is_missing(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert shutil.which("ffmpeg") is None
+    assert cli.probe_sample_rate(audio.target) == 44100
+    assert cli.probe_sample_rate(audio.broken) is None
+    target = tmp_path / "broken.m4a"
+    target.write_bytes(b"not audio")
+    result = tmp_path / "master.wav"
+    stream = io.StringIO()
+    code = cli.main([str(target), str(audio.reference), str(result), "--sample-rate", "auto", "-q"], stream=stream)
+    assert code == 2
+    assert stream.getvalue() == f"error: could not read the sample rate of {target}. {cli.FFMPEG_HINT}\n"
+    assert not result.exists()

@@ -27,7 +27,8 @@ def test_result_keeps_its_settings() -> None:
     result = Result("out.wav", "PCM_24", use_limiter=False, normalize=False)
     assert (result.file, result.subtype, result.use_limiter, result.normalize) == ("out.wav", "PCM_24", False, False)
     default = Result("out.flac", "PCM_16")
-    assert (default.use_limiter, default.normalize) == (True, True)
+    assert (default.use_limiter, default.normalize, default.dither) == (True, True, False)
+    assert Result("out.flac", "PCM_16", dither=True).dither
 
 
 def test_pcm16_and_pcm24_are_results() -> None:

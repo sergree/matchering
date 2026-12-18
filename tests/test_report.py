@@ -295,8 +295,9 @@ def test_to_dict_holds_json_types_only(audio, studio) -> None:
     assert set(data["levels"]) == {"match_db", "corrections_db", "reference_db"}
     assert set(data["limiter"]) == {"reduction_db"}
     assert set(data["target"]) == {"integrated_lufs", "true_peak_db"}
-    assert set(data["results"][0]) == {"file", "subtype", "use_limiter", "normalize", "gain_db", "loudness"}
+    assert set(data["results"][0]) == {"file", "subtype", "use_limiter", "normalize", "dither", "gain_db", "loudness"}
     assert data["results"][0]["file"] == str(studio.folder / "a.wav")
+    assert [item["dither"] for item in data["results"]] == [False, False]
     # Only the second output requests normalization without limiting
     assert [item["normalize"] for item in data["results"]] == [False, True]
 

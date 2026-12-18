@@ -19,26 +19,31 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import logging
 import math
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import traceback
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, Any, Literal, TextIO
 
 import soundfile as sf
 
 from . import Config, ConfigError, Profile, Result, __version__, analyze, check, load, log, process
 from .checker import check_equality
+from .defaults import FFT_SIZE_BY_RATE
 from .log.codes import Code
 from .log.exceptions import ModuleError
 from .profile import PROFILE_EXTENSION
+from .saver import DITHER_BITS
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -107,10 +112,22 @@ TRACK_EXTENSIONS = (
 LIVE_WIDTH = 70
 STAR = "Liked the result? Star it: https://github.com/sergree/matchering"
 FFMPEG_HINT = "Matchering could not find FFmpeg. Install it and add it to PATH to decode this file. https://www.ffmpeg.org/download.html"
+# Keep the CLI and the library's automatic FFT sizes in sync
+SAMPLE_RATES = tuple(FFT_SIZE_BY_RATE)
+MP3_SAMPLE_RATES = (32000, 44100, 48000)
+DITHER_NOTE = "Dither applies only to 16-bit and 24-bit PCM. Skipping it for this output."
 
 
 class UsageError(Exception):
     pass
+
+
+def sample_rate(text: str) -> int | Literal["auto"]:
+    if text == "auto":
+        return "auto"
+    if text.isdigit() and int(text) in SAMPLE_RATES:
+        return int(text)
+    raise argparse.ArgumentTypeError("must be auto or one of " + ", ".join(str(rate) for rate in SAMPLE_RATES))
 
 
 @dataclass(frozen=True)
@@ -138,7 +155,8 @@ def build_parser() -> argparse.ArgumentParser:
         "  matchering song.wav reference.wav master.wav\n"
         "  matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview\n"
         "  matchering profile a.wav b.wav -o mix.mgprofile --weights-levels 70,30\n"
-        "  matchering song.wav mix.mgprofile master.wav --eq-strength 0.7 --report report.json",
+        "  matchering song.wav mix.mgprofile master.wav --eq-strength 0.7 --report report.json\n"
+        "  matchering song.wav reference.wav master.wav --sample-rate auto --dither",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("target", help="the track to master, or a folder of tracks")
@@ -169,6 +187,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="set the EQ strength from 0 (off) to 1 (full strength, the default)",
     )
     parser.add_argument(
+        "--sample-rate",
+        type=sample_rate,
+        metavar="N|auto",
+        help="set the output sample rate in Hz or use auto to match each target (default: 44100)",
+    )
+    parser.add_argument(
         "--report",
         metavar="FILE",
         help="write one JSON report for the entire run and measure loudness and true peak",
@@ -180,6 +204,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=(16, 24, 32),
         action="append",
         help="output bit depth (default: 16). Use 32 for float. Repeat to export multiple bit depths",
+    )
+    parser.add_argument(
+        "--dither",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="apply TPDF dither to 16-bit and 24-bit PCM output (default: %(default)s)",
     )
     parser.add_argument("--log", metavar="FILE", help="append the full log to FILE")
     parser.add_argument(
@@ -231,6 +261,13 @@ def build_profile_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--weights-frequencies", metavar="40,60", help="EQ weights in reference order (default: equal weights)"
     )
+    parser.add_argument(
+        "--sample-rate",
+        type=int,
+        choices=SAMPLE_RATES,
+        metavar="N",
+        help="set the sample rate for the profile in Hz (default: 44100)",
+    )
     parser.add_argument("--log", metavar="FILE", help="append the full log to FILE")
     parser.add_argument("-q", "--quiet", action="store_true", help="show errors only")
     parser.add_argument("-v", "--verbose", action="store_true", help="show the full log and tracebacks")
@@ -251,13 +288,64 @@ def parse_weights(text: str | None, option: str) -> list[float] | None:
     return weights
 
 
-def config_of(args: argparse.Namespace) -> Config:
-    if args.eq_strength is None:
-        return Config()
+def config_of(args: argparse.Namespace, sample_rate: int | None = None) -> Config:
+    settings: dict[str, Any] = {}
+    if sample_rate is not None:
+        settings.update(internal_sample_rate=sample_rate, fft_size="auto")
+    if args.eq_strength is not None:
+        settings["eq_strength"] = args.eq_strength
     try:
-        return Config(eq_strength=args.eq_strength)
+        return Config(**settings)
     except ConfigError:
         raise UsageError("--eq-strength must be between 0 and 1") from None
+
+
+def output_extension(args: argparse.Namespace) -> str:
+    """The extension of every result, in lower case and with the dot."""
+    if Path(args.target).is_dir():
+        return f".{args.format or 'wav'}"
+    return Path(args.result).suffix.lower()
+
+
+def probe_sample_rate(path: Path) -> int | None:
+    """Read the sample rate with SoundFile or, if needed, FFmpeg."""
+    try:
+        return sf.info(path).samplerate
+    except (RuntimeError, OSError, ValueError):
+        pass
+    # One frame is enough, and the loader picks the audio stream the same way
+    try:
+        done = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", os.fspath(path), "-frames:a", "1", "-f", "wav", "pipe:1"],
+            capture_output=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    try:
+        return sf.info(io.BytesIO(done.stdout)).samplerate
+    except (RuntimeError, ValueError):
+        return None
+
+
+def track_rate(track: Track, requested: int | Literal["auto"]) -> int:
+    """Resolve and validate the output sample rate for one track."""
+    rate = requested
+    if rate == "auto":
+        rate = probe_sample_rate(track.target)
+        if rate is None:
+            message = f"could not read the sample rate of {track.target}."
+            if shutil.which("ffmpeg") is None:
+                message += f" {FFMPEG_HINT}"
+            raise UsageError(message)
+        if rate not in SAMPLE_RATES:
+            raise UsageError(
+                f"{track.target} is at {rate} Hz. Pass --sample-rate to choose one of "
+                + ", ".join(str(item) for item in SAMPLE_RATES)
+            )
+    if track.results[0].path.suffix.lower() == ".mp3" and rate not in MP3_SAMPLE_RATES:
+        raise UsageError(f"MP3 does not support {rate} Hz. Use 32000, 44100 or 48000 Hz with --sample-rate")
+    return rate
 
 
 def is_profile(path: Path) -> bool:
@@ -274,6 +362,15 @@ def prepared_frames(path: Path, sample_rate: int) -> int | None:
     return info.frames * sample_rate // info.samplerate
 
 
+@dataclass
+class Analysis:
+    """Cached reference analysis for one sample rate and FFT size."""
+
+    profiles: list[Profile] | None = None
+    frames: dict[int, int | None] = field(default_factory=dict)
+    error: dict[str, Any] | None = None
+
+
 class References:
     """Tracks and profiles in command-line order."""
 
@@ -281,29 +378,33 @@ class References:
         self.paths = list(paths)
         self.weights_levels = parse_weights(args.weights_levels, "--weights-levels")
         self.weights_frequencies = parse_weights(args.weights_frequencies, "--weights-frequencies")
-        self.profiles: list[Profile] | None = None
-        self.frames: dict[int, int | None] = {}
+        # Cache failed analyses too
+        self.analyses: dict[tuple[int, int], Analysis] = {}
 
-    def cache(self, config: Config) -> None:
-        """Analyze every audio reference once and load every profile once, before a batch."""
+    def analyze(self, config: Config) -> Analysis:
+        """Prepare the references for the first track that uses these settings."""
+        entry = Analysis()
         profiles = []
         for index, path in enumerate(self.paths):
             if is_profile(path):
                 profiles.append(Profile.load(path))
                 continue
             profiles.append(analyze(path, config))
-            self.frames[index] = prepared_frames(path, config.internal_sample_rate)
-        self.profiles = profiles
+            entry.frames[index] = prepared_frames(path, config.internal_sample_rate)
+        entry.profiles = profiles
+        self.analyses[(config.internal_sample_rate, config.fft_size)] = entry
+        return entry
 
     def for_track(self, target: Path, temp_folder: str, config: Config) -> list[Profile | Path]:
-        if self.profiles is None:
+        entry = self.analyses.get((config.internal_sample_rate, config.fft_size))
+        if entry is None or entry.profiles is None:
             return list(self.paths)
-        if config.allow_equality or not self.frames:
-            return list(self.profiles)
+        if config.allow_equality or not entry.frames:
+            return list(entry.profiles)
 
         frames = prepared_frames(target, config.internal_sample_rate)
         checked_target = None
-        for index, count in self.frames.items():
+        for index, count in entry.frames.items():
             if count is not None and frames is not None and count != frames:
                 continue
             # The cache holds spectra only. Compare the prepared samples when lengths may match.
@@ -312,7 +413,55 @@ class References:
             reference, _ = check(*load(self.paths[index], "reference", temp_folder), config, "reference")
             check_equality(checked_target, reference)
             del reference
-        return list(self.profiles)
+        return list(entry.profiles)
+
+    def analyze_for(self, config: Config, folder: bool, ui: Interface) -> dict[str, Any] | None:
+        """Prepare the references for a batch and return any analysis error."""
+        if not folder:
+            return None
+        key = (config.internal_sample_rate, config.fft_size)
+        if key in self.analyses:
+            return self.analyses[key].error
+        # The analysis of the references is not a stage of any track: log it, do not show it
+        log(
+            info_handler=lambda text: ui.record(logging.INFO, split_code(text)[1]),
+            warning_handler=ui.warning,
+            debug_handler=ui.debug,
+            show_codes=True,
+        )
+        try:
+            self.analyze(config)
+        except ModuleError as error:
+            ui.failure(describe(error, None, self.paths, ui.ffmpeg_missing))
+            code, text = split_code(str(error))
+            self.analyses[key] = Analysis(error={"code": code, "message": text})
+        finally:
+            log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)
+        return self.analyses[key].error
+
+
+def profile_hint(references: Sequence[Path], config: Config, track: Track) -> str | None:
+    """Suggest settings that the CLI can actually use."""
+    paths = [path for path in references if is_profile(path)]
+    for path in paths:
+        try:
+            profile = Profile.load(path)
+        except ModuleError:
+            return None
+        rate = profile.internal_sample_rate
+        if rate == config.internal_sample_rate and profile.fft_size == config.fft_size:
+            continue
+        hint = f"Profile {path} uses {rate} Hz and an FFT size of {profile.fft_size}. "
+        # Changing the rate can only fix a mismatch if the FFT size and output format also match
+        mp3 = track.results[0].path.suffix.lower() == ".mp3"
+        if len(paths) == 1 and FFT_SIZE_BY_RATE.get(rate) == profile.fft_size and (not mp3 or rate in MP3_SAMPLE_RATES):
+            hint += f"Use --sample-rate {rate} or recreate the profile"
+        else:
+            hint += "Recreate the profile"
+        return (
+            hint + f" from the original audio with matchering profile ... --sample-rate {config.internal_sample_rate}"
+        )
+    return None
 
 
 def split_code(message: str) -> tuple[int, str]:
@@ -332,11 +481,6 @@ def is_inside(path: str, folder: str) -> bool:
 def clock(seconds: float) -> str:
     minutes, rest = divmod(int(seconds), 60)
     return f"{minutes}:{rest:02d}"
-
-
-def length(path: Path) -> str:
-    info = sf.info(path)
-    return clock(info.frames / info.samplerate)
 
 
 def make_outputs(
@@ -521,11 +665,19 @@ def master(
             target=track.target,
             reference=references.for_track(track.target, directory, config),
             results=[
-                Result(temporaries[output], output.subtype, not args.no_limiter, not args.dont_normalize)
+                Result(
+                    temporaries[output],
+                    output.subtype,
+                    not args.no_limiter,
+                    not args.dont_normalize,
+                    dither=args.dither,
+                )
                 for output in track.results
             ],
             config=config,
-            preview_result=Result(temporaries[track.preview], track.preview.subtype) if track.preview else None,
+            preview_result=Result(temporaries[track.preview], track.preview.subtype, dither=False)
+            if track.preview
+            else None,
             reference_weights_levels=references.weights_levels,
             reference_weights_frequencies=references.weights_frequencies,
             measure_loudness=measure,
@@ -544,7 +696,13 @@ def final_report(report: Report, track: Track) -> dict[str, Any]:
     return data
 
 
-def describe(error: ModuleError, track: Track | None, references: Sequence[Path], ffmpeg_missing: bool) -> list[str]:
+def describe(
+    error: ModuleError,
+    track: Track | None,
+    references: Sequence[Path],
+    ffmpeg_missing: bool,
+    config: Config | None = None,
+) -> list[str]:
     code, text = split_code(str(error))
     line = f"error {code}: {text}"
     # With several references the library does not say which one failed
@@ -554,6 +712,10 @@ def describe(error: ModuleError, track: Track | None, references: Sequence[Path]
     if code in LENGTH_ERRORS:
         limit = Config().max_length
         lines.append(f"the limit is {limit / 60:g} minutes" if limit >= 60 else f"the limit is {limit:g} seconds")
+    if code == Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH and config is not None and track is not None:
+        hint = profile_hint(references, config, track)
+        if hint is not None:
+            lines.append(hint)
     if code in LOADING_ERRORS and ffmpeg_missing:
         lines.append(FFMPEG_HINT)
     return lines
@@ -570,9 +732,17 @@ def unexpected(error: Exception, track: Track, verbose: bool) -> list[str]:
     return lines
 
 
+def duration(path: Path) -> tuple[str, int]:
+    """The playing time of a file and its sample rate."""
+    info = sf.info(path)
+    return clock(info.frames / info.samplerate), info.samplerate
+
+
 def describe_output(track: Track) -> str:
     first = track.results[0]
-    detail = length(first.path)
+    detail, sample_rate = duration(first.path)
+    if sample_rate != 44100:
+        detail = f"{detail}, {sample_rate} Hz"
     if len(track.results) == 1 and first.subtype in SUBTYPES.values():
         depth = next(bit for bit, subtype in SUBTYPES.items() if subtype == first.subtype)
         bits = "32-bit float" if depth == 32 else f"{depth}-bit"
@@ -774,7 +944,7 @@ class Interface:
 
 
 def report_document(args: argparse.Namespace, config: Config, references: References, tracks: list[dict]) -> dict:
-    extension = f".{args.format or 'wav'}" if Path(args.target).is_dir() else Path(args.result).suffix.lower()
+    extension = output_extension(args)
     return {
         "format_version": REPORT_FORMAT_VERSION,
         "matchering_version": __version__,
@@ -784,7 +954,9 @@ def report_document(args: argparse.Namespace, config: Config, references: Refere
             "normalize": args.no_limiter and not args.dont_normalize,
             "bit_depths": [] if extension in CODECS else sorted(set(args.bit or [16])),
             "preview": bool(args.preview),
-            "internal_sample_rate": config.internal_sample_rate,
+            # Each track records its actual sample rate separately
+            "internal_sample_rate": "auto" if args.sample_rate == "auto" else config.internal_sample_rate,
+            "dither": args.dither,
         },
         "references": [str(path) for path in references.paths],
         "weights": {"levels": references.weights_levels, "frequencies": references.weights_frequencies},
@@ -812,24 +984,7 @@ def run(
     measure = args.report is not None
     entries: list[dict[str, Any]] = []
     interrupted = False
-    reference_error = None
     try:
-        if folder and any(state_of(track, args.force) == "run" for track in tracks):
-            # The analysis of the references is not a stage of any track: log it, do not show it
-            log(
-                info_handler=lambda text: ui.record(logging.INFO, split_code(text)[1]),
-                warning_handler=ui.warning,
-                debug_handler=ui.debug,
-                show_codes=True,
-            )
-            try:
-                references.cache(config)
-            except ModuleError as error:
-                ui.failure(describe(error, None, references.paths, ui.ffmpeg_missing))
-                code, text = split_code(str(error))
-                reference_error = {"code": code, "message": text}
-            finally:
-                log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)
         for index, track in enumerate(tracks, 1):
             # The report of one track: its measurements only when it was mastered
             entry: dict[str, Any] = {
@@ -851,6 +1006,20 @@ def run(
                 if measure:
                     entries.append({**entry, "status": "error", "error": {"code": None, "message": message}})
                 continue
+            settings = config
+            if folder and args.sample_rate == "auto":
+                # Probe only tracks that still need mastering
+                try:
+                    settings = config_of(args, track_rate(track, "auto"))
+                except UsageError as error:
+                    failed += 1
+                    ui.failure([f"error: {error}"])
+                    if measure:
+                        entries.append({**entry, "status": "error", "error": {"code": None, "message": str(error)}})
+                    continue
+            if measure:
+                entry.update(sample_rate=settings.internal_sample_rate, fft_size=settings.fft_size)
+            reference_error = references.analyze_for(settings, folder, ui)
             if reference_error is not None:
                 failed += 1
                 if measure:
@@ -858,10 +1027,10 @@ def run(
                 continue
             try:
                 ui.begin(track, index, len(tracks))
-                report = master(track, references, config, args, measure=measure)
+                report = master(track, references, settings, args, measure=measure)
             except ModuleError as error:
                 failed += 1
-                lines = describe(error, track, references.paths, ui.ffmpeg_missing)
+                lines = describe(error, track, references.paths, ui.ffmpeg_missing, settings)
                 if args.verbose:
                     lines.extend(traceback.format_exception(error))
                 ui.failure(lines)
@@ -937,6 +1106,7 @@ def profile_command(argv: Sequence[str], stream: TextIO, live: bool) -> int:
         try:
             profile = analyze(
                 references,
+                Config(internal_sample_rate=args.sample_rate, fft_size="auto") if args.sample_rate else None,
                 reference_weights_levels=parse_weights(args.weights_levels, "--weights-levels"),
                 reference_weights_frequencies=parse_weights(args.weights_frequencies, "--weights-frequencies"),
             )
@@ -976,9 +1146,13 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     ui = Interface(args, stream, stream.isatty() if live is None else live)
     folder = Path(args.target).is_dir()
     try:
-        config = config_of(args)
         paths = reference_paths(args)
         tracks = plan(args, bits, paths)
+        # Validate shared options even if every track in an automatic batch will be skipped
+        if args.sample_rate is None or (folder and args.sample_rate == "auto"):
+            config = config_of(args)
+        else:
+            config = config_of(args, track_rate(tracks[0], args.sample_rate))
         if args.log == "":
             raise UsageError("--log needs a file name")
         if args.report == "":
@@ -997,6 +1171,8 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     except (UsageError, OSError) as error:
         ui.print(f"error: {error}", "red")
         return EXIT_USAGE
+    if args.dither and not any(output.subtype in DITHER_BITS for output in tracks[0].results):
+        ui.report(DITHER_NOTE)
     ui.record(logging.DEBUG, f"matchering {__version__}")
     try:
         log(info_handler=ui.info, warning_handler=ui.warning, debug_handler=ui.debug, show_codes=True)

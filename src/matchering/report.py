@@ -90,6 +90,7 @@ class ResultReport:
     normalize: bool
     gain_db: float
     loudness: Loudness | None
+    dither: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,7 @@ class Report:
                     "subtype": item.subtype,
                     "use_limiter": item.use_limiter,
                     "normalize": item.normalize,
+                    "dither": item.dither,
                     "gain_db": _number(item.gain_db),
                     "loudness": None if item.loudness is None else item.loudness.to_dict(),
                 }
@@ -169,7 +171,13 @@ def build_report(
             variant = PLAIN
         reports.append(
             ResultReport(
-                result.file, result.subtype, result.use_limiter, variant == NORMALIZED, gain, loudness.get(variant)
+                result.file,
+                result.subtype,
+                result.use_limiter,
+                variant == NORMALIZED,
+                gain,
+                loudness.get(variant),
+                result.dithered,
             )
         )
     return Report(eq, levels, limiter, target, tuple(reports))

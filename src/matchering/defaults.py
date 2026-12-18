@@ -17,8 +17,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import math
+from typing import Literal
 
 from .log import debug
+
+# Preserve the analysis window when doubling or quadrupling 44.1 or 48 kHz
+FFT_SIZE_BY_RATE = {32000: 4096, 44100: 4096, 48000: 4096, 88200: 8192, 96000: 8192, 176400: 16384, 192000: 16384}
+TESTED_SAMPLE_RATES = frozenset({44100, 48000, 96000})
 
 
 class ConfigError(ValueError, AssertionError):
@@ -74,7 +79,7 @@ class Config:
         max_piece_size: float = 15,
         threshold: float = (2**15 - 61) / 2**15,
         min_value: float = 1e-6,
-        fft_size: int = 4096,
+        fft_size: int | Literal["auto"] = 4096,
         lin_log_oversampling: int = 4,
         rms_correction_steps: int = 4,
         clipping_samples_threshold: int = 8,
@@ -96,11 +101,14 @@ class Config:
 
         _check(internal_sample_rate > 0, '"internal_sample_rate" must be greater than 0')
         _check(isinstance(internal_sample_rate, int), '"internal_sample_rate" must be an integer')
-        if internal_sample_rate != 44100:
+        if internal_sample_rate not in TESTED_SAMPLE_RATES:
             debug(
                 "Using an internal sample rate other than 44100 has not been tested properly! Use it at your own risk!"
             )
         self.internal_sample_rate = internal_sample_rate
+        # The duration checks below depend on the FFT size
+        if fft_size == "auto":
+            fft_size = FFT_SIZE_BY_RATE.get(internal_sample_rate, 4096)
 
         _check(max_length > 0, '"max_length" must be greater than 0')
         _check(
