@@ -18,7 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 
-from . import _lowess
+from matchering_lowess import smooth as _smooth
 
 
 def size(array: np.ndarray) -> int:
@@ -102,7 +102,7 @@ def normalize(array: np.ndarray, threshold: float, epsilon: float, normalize_cli
 
 
 def smooth_lowess(array: np.ndarray, frac: float, it: int, delta: float) -> np.ndarray:
-    return _lowess.smooth(array, frac, it, delta)
+    return _smooth(array, frac, it, delta)
 
 
 def clip(array: np.ndarray, to: float = 1) -> np.ndarray:

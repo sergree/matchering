@@ -57,23 +57,24 @@ def make_release(
     wheel_summary: str = SUMMARY,
     sdist_summary: str = SUMMARY,
     readme: str | None = None,
+    package: str = "matchering",
 ) -> Path:
-    pyproject = f'[project]\nname = "matchering"\nversion = "{project}"\n'
+    stem = package.replace("-", "_")
+    metadata = METADATA.replace("Name: matchering", f"Name: {package}")
+    pyproject = f'[project]\nname = "{package}"\nversion = "{project}"\n'
     if readme is not None:
         pyproject += 'readme = "README.md"\n'
         (folder / "README.md").write_text(readme, encoding="utf-8", newline="")
     (folder / "pyproject.toml").write_text(pyproject, encoding="utf-8")
     dist = folder / "dist"
     dist.mkdir()
-    with zipfile.ZipFile(dist / f"matchering-{wheel}-py3-none-any.whl", "w") as archive:
-        archive.writestr(
-            f"matchering-{wheel}.dist-info/METADATA", METADATA.format(version=inside, summary=wheel_summary)
-        )
-        archive.writestr("matchering/__init__.py", "")
-    info = tarfile.TarInfo(f"matchering-{sdist}/PKG-INFO")
-    content = METADATA.format(version=inside, summary=sdist_summary).encode()
+    with zipfile.ZipFile(dist / f"{stem}-{wheel}-py3-none-any.whl", "w") as archive:
+        archive.writestr(f"{stem}-{wheel}.dist-info/METADATA", metadata.format(version=inside, summary=wheel_summary))
+        archive.writestr(f"{stem}/__init__.py", "")
+    info = tarfile.TarInfo(f"{stem}-{sdist}/PKG-INFO")
+    content = metadata.format(version=inside, summary=sdist_summary).encode()
     info.size = len(content)
-    with tarfile.open(dist / f"matchering-{sdist}.tar.gz", "w:gz") as archive:
+    with tarfile.open(dist / f"{stem}-{sdist}.tar.gz", "w:gz") as archive:
         archive.addfile(info, io.BytesIO(content))
     return dist
 
@@ -84,30 +85,39 @@ def run_lowest(folder: Path, dependencies: list[str]) -> subprocess.CompletedPro
 
 
 @pytest.mark.parametrize(
-    ("tag", "kind", "version"),
+    ("tag", "kind", "version", "package", "environment"),
     [
-        ("v2.1.0", "release", "2.1.0"),
-        ("testpypi-2.1.0.dev1", "trial", "2.1.0.dev1"),
-        ("testpypi-2.1.0", "trial", "2.1.0"),
+        ("2.1.0", "release", "2.1.0", "matchering", "pypi"),
+        ("resampler-0.1.1", "release", "0.1.1", "matchering-resampler", "pypi-resampler"),
+        ("lowess-0.1.0", "release", "0.1.0", "matchering-lowess", "pypi-lowess"),
+        ("testpypi-2.1.0.dev1", "trial", "2.1.0.dev1", "matchering", "testpypi"),
+        ("testpypi-2.1.0", "trial", "2.1.0", "matchering", "testpypi"),
+        ("testpypi-resampler-0.1.0.dev2", "trial", "0.1.0.dev2", "matchering-resampler", "testpypi-resampler"),
+        ("testpypi-lowess-0.1.0", "trial", "0.1.0", "matchering-lowess", "testpypi-lowess"),
     ],
 )
-def test_tag_kind(tag, kind, version):
+def test_tag_kind(tag, kind, version, package, environment):
     result = run("check_tag.py", tag)
 
-    assert (result.returncode, result.stdout) == (0, f"kind={kind}\nversion={version}\n")
+    expected = f"kind={kind}\nversion={version}\npackage={package}\nenvironment={environment}\n"
+    assert (result.returncode, result.stdout) == (0, expected)
 
 
 @pytest.mark.parametrize(
     "tag",
     [
-        "vtest",
-        "v2.1.0rc1",
-        "v2.1",
-        "vv2.1.0",
-        "v2.1.0.",
-        "2.1.0",
-        "v" + ".".join(chr(digit) for digit in (0x662, 0x661, 0x660)),
-        "v2.1.0; echo hacked",
+        "v2.1.0",
+        "2.1.0rc1",
+        "2.1",
+        "2.1.0.",
+        "2.1.0.dev1",
+        "resampler-v0.1.0",
+        "lowess-0.1.0.dev1",
+        "unknown-0.1.0",
+        "testpypi-unknown-0.1.0",
+        ".".join(chr(digit) for digit in (0x662, 0x661, 0x660)),
+        "lowess-0.1.0\npackage=matchering",
+        "2.1.0; echo hacked",
         "testpypi-latest",
         "testpypi-v2.1.0",
         "testpypi-2.1.0.dev",
@@ -120,6 +130,28 @@ def test_other_tags_are_refused(tag):
     result = run("check_tag.py", tag)
 
     assert (result.returncode, result.stdout) == (1, "")
+
+
+@pytest.mark.parametrize("package", ["matchering-resampler", "matchering-lowess"])
+def test_package_archives_use_their_own_version_and_readme(tmp_path, package):
+    folder = tmp_path / "packages" / package
+    folder.mkdir(parents=True)
+    dist = make_release(folder, package=package, readme="# Matchering\n")
+    (tmp_path / "README.md").write_text("Different root README", encoding="utf-8")
+    (tmp_path / "CITATION.cff").write_text('version: "9.0.0"', encoding="utf-8")
+
+    result = run("check_dist.py", "--package", package, "--version", "2.1.0", "--citation", str(dist), cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+def test_wrong_package_with_same_version_cannot_ship(tmp_path):
+    folder = tmp_path / "packages" / "matchering-lowess"
+    folder.mkdir(parents=True)
+    make_release(folder, package="matchering-lowess")
+    other = make_release(tmp_path)
+    result = run("check_dist.py", "--package", "matchering-lowess", str(other), cwd=tmp_path)
+    assert result.returncode == 1
+    assert "matchering-lowess" in result.stderr
 
 
 def test_matching_release_passes(tmp_path):
@@ -262,6 +294,16 @@ def test_other_version_than_the_declared_minimum_fails(tmp_path):
     assert (result.returncode, result.stderr) == (1, f"pytest: {PYTEST} is installed, 0.0.0 is the declared minimum\n")
 
 
+def test_minimum_check_uses_checkout_for_workspace_members(tmp_path):
+    package = tmp_path / "packages" / "pytest"
+    package.mkdir(parents=True)
+    (package / "pyproject.toml").write_text(
+        f'[project]\nname = "pytest"\nversion = "{PYTEST}"\ndependencies = []\n', encoding="utf-8"
+    )
+    result = run_lowest(tmp_path, ["pytest>=9.0,<10.0"])
+    assert (result.returncode, result.stdout) == (0, f"pytest=={PYTEST}: the workspace version is installed\n")
+
+
 def test_missing_package_fails_with_a_message(tmp_path):
     result = run_lowest(tmp_path, ["matchering-no-such-package>=1.0"])
 
@@ -271,7 +313,10 @@ def test_missing_package_fails_with_a_message(tmp_path):
 def test_requirement_of_another_form_fails(tmp_path):
     result = run_lowest(tmp_path, ["pytest~=1.0"])
 
-    assert (result.returncode, result.stderr) == (1, "pytest~=1.0: only name>=version is understood here\n")
+    assert (result.returncode, result.stderr) == (
+        1,
+        "pytest~=1.0: expected name>=minimum with an optional ,<upper bound\n",
+    )
 
 
 def test_readme_with_other_line_endings_passes(tmp_path):

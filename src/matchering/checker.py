@@ -18,7 +18,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 
-from ._resample import resample
+from matchering_resampler import resample
+
 from .defaults import Config
 from .dsp import count_max_peaks, is_mono, is_stereo, mono_to_stereo, size
 from .log import Code, ModuleError, debug, info, warning

@@ -1,5 +1,5 @@
 """
-Matchering - Audio Matching and Mastering Python Library
+Matchering LOWESS
 Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
@@ -59,6 +59,7 @@ from functools import lru_cache
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
+from numpy.typing import ArrayLike
 from scipy.sparse import csr_matrix
 
 _MAX_CACHE_BYTES = 32 * 1024**2
@@ -205,15 +206,28 @@ def _smooth_blocks(x: np.ndarray, y: np.ndarray, k: int, it: int, delta: float) 
     return fitted
 
 
-def smooth(array: np.ndarray, frac: float, it: int, delta: float) -> np.ndarray:
-    """Smooth a curve on Matchering's evenly spaced log-frequency grid."""
+def smooth(array: ArrayLike, frac: float, it: int = 0, delta: float = 0.0) -> np.ndarray:
+    """Fit local lines to one curve sampled at equal intervals from 0 to 1.
+
+    Each fit uses a fraction (frac) of the finite observations, with at
+    least two neighbors when available. The it parameter controls the number
+    of additional robust passes.
+    A positive delta skips nearby fits and interpolates between them.
+    The returned float64 vector omits nonfinite values, keeping the original
+    spacing of the remaining points during the fit.
+    """
     if not 0 <= frac <= 1:
-        raise ValueError("Lowess `frac` must be in the range [0,1]!")
-    if it < 0:
-        raise ValueError("it must be nonnegative")
-    y = np.asarray(array, dtype=np.float64)
+        raise ValueError("frac must be between 0 and 1")
+    if not isinstance(it, (int, np.integer)) or it < 0:
+        raise ValueError("it must be a nonnegative integer")
+    if np.isnan(delta) or delta < 0:
+        raise ValueError("delta must be nonnegative")
+    y = np.asarray(array)
     if y.ndim != 1:
-        raise ValueError("endog must be a vector")
+        raise ValueError("Expected a one-dimensional array")
+    if y.dtype.kind not in "iuf":
+        raise TypeError("Observations must be real numbers")
+    y = np.asarray(y, dtype=np.float64)
     finite = np.isfinite(y)
     n = int(finite.sum())
     if n < 2:
@@ -231,4 +245,4 @@ def smooth(array: np.ndarray, frac: float, it: int, delta: float) -> np.ndarray:
     x = np.linspace(0, 1, len(y))
     if n != len(y):
         x, y = x[finite], y[finite]
-    return _smooth_blocks(x, y, k, it, delta)
+    return _smooth_blocks(x, y, k, int(it), delta)

@@ -19,7 +19,7 @@ cd matchering
 uv sync
 ```
 
-`uv sync` installs Matchering in editable mode. Without the installed metadata, importing directly from `src/` can raise `PackageNotFoundError` when Matchering looks up `__version__`.
+`uv sync` installs Matchering and both packages under `packages/` in editable mode. Without the installed metadata, importing directly from `src/` can raise `PackageNotFoundError` when Matchering looks up `__version__`.
 
 ## Run the checks
 

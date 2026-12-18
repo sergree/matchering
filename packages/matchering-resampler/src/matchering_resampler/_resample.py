@@ -1,5 +1,5 @@
 """
-Matchering - Audio Matching and Mastering Python Library
+Matchering Resampler
 Copyright (C) 2016-2027 Sergree
 
 This program is free software: you can redistribute it and/or modify
@@ -40,6 +40,7 @@ from functools import cache
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
+from numpy.typing import ArrayLike
 
 # Parameters of resampy's kaiser_best filter
 # https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18
@@ -91,14 +92,31 @@ def _windows(data: np.ndarray, first: int, last: int, radius: int) -> np.ndarray
     return sliding_window_view(block, 2 * radius, axis=1)
 
 
-def resample(data: np.ndarray, source_rate: int, target_rate: int) -> np.ndarray:
-    """Convert frames on axis zero using the same low-pass filter as Matchering 2.0.6."""
-    if source_rate <= 0 or target_rate <= 0:
-        raise ValueError("Sample rates must be positive")
-    if source_rate == target_rate:
-        return data.copy()
+def resample(data: ArrayLike, source_rate: float, target_rate: float) -> np.ndarray:
+    """Resample mono (frames,) or multichannel (frames, channels) audio in Hz.
 
-    ratio = Fraction(target_rate) / Fraction(float(source_rate))
+    The output has floor(frames * target_rate / source_rate) frames. Channel
+    layout and floating-point dtype are preserved. When the rate changes,
+    integer samples become float32 without scaling. Equal rates return a copy.
+    """
+    if not (0 < source_rate < np.inf and 0 < target_rate < np.inf):
+        raise ValueError("Sample rates must be positive and finite")
+    samples = np.asarray(data)
+    if samples.ndim not in (1, 2) or not samples.size:
+        raise ValueError("Expected audio with shape (frames,) or (frames, channels)")
+    if samples.dtype.kind not in "iuf":
+        raise TypeError("Audio samples must be real numbers")
+    if source_rate == target_rate:
+        return samples.copy()
+
+    mono = samples.ndim == 1
+    audio = samples[:, None] if mono else samples
+    ratio = Fraction(float(target_rate)) / Fraction(float(source_rate))
+    result = _convert(audio, ratio)
+    return result[:, 0] if mono else result
+
+
+def _convert(data: np.ndarray, ratio: Fraction) -> np.ndarray:
     up, down = ratio.as_integer_ratio()
     frames = len(data) * up // down
     if not frames:

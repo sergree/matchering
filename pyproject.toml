@@ -41,6 +41,8 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
+    "matchering-resampler>=0.1.0,<0.2.0",
+    "matchering-lowess>=0.1.0,<0.2.0",
     "numpy>=1.23.4",
     "scipy>=1.9.2",
     "soundfile>=0.11.0",
@@ -71,10 +73,17 @@ dev = [
     "pyloudnorm>=0.2.0",
 ]
 
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+matchering-resampler = { workspace = true }
+matchering-lowess = { workspace = true }
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-src = [".", "src", "tools/regress", "tools/measure"]
+src = [".", "src", "packages/matchering-resampler/src", "packages/matchering-lowess/src", "tools/regress", "tools/measure"]
 
 [tool.ruff.lint]
 select = [
@@ -93,11 +102,11 @@ indent-style = "space"
 line-ending = "auto"
 
 [tool.ty.environment]
-root = [".", "src", "tools/regress", "tools/measure"]
+root = [".", "src", "packages/matchering-resampler/src", "packages/matchering-lowess/src", "tools/regress", "tools/measure"]
 python-version = "3.12"
 
 [tool.pytest]
-testpaths = ["tests"]
+testpaths = ["tests", "packages/*/tests"]
 addopts = ["--import-mode=importlib"]
 strict = true
 markers = [

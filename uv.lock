@@ -16,6 +16,13 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "matchering",
+    "matchering-lowess",
+    "matchering-resampler",
+]
+
 [[package]]
 name = "cffi"
 version = "2.1.1"
@@ -149,6 +156,8 @@ name = "matchering"
 version = "2.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "matchering-lowess" },
+    { name = "matchering-resampler" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "rich" },
@@ -169,6 +178,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "matchering-lowess", editable = "packages/matchering-lowess" },
+    { name = "matchering-resampler", editable = "packages/matchering-resampler" },
     { name = "numpy", specifier = ">=1.23.4" },
     { name = "rich", specifier = ">=13.0.0" },
     { name = "scipy", specifier = ">=1.9.2" },
@@ -184,6 +195,35 @@ dev = [
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "ty", specifier = ">=1.4.0" },
 ]
+
+[[package]]
+name = "matchering-lowess"
+version = "0.1.0"
+source = { editable = "packages/matchering-lowess" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=1.23.4" },
+    { name = "scipy", specifier = ">=1.9.2" },
+]
+
+[[package]]
+name = "matchering-resampler"
+version = "0.1.0"
+source = { editable = "packages/matchering-resampler" }
+dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=1.23.4" }]
 
 [[package]]
 name = "mdurl"
