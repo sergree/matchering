@@ -104,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
         "  matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview\n"
         "  matchering profile a.wav b.wav -o mix.mgprofile --weights-levels 70,30\n"
         "  matchering song.wav mix.mgprofile master.wav --eq-strength 0.7 --report report.json\n"
-        "  matchering song.wav reference.wav master.wav --sample-rate auto --dither",
+        "  matchering song.wav reference.wav master.wav --sample-rate auto --no-dither",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("target", help="the track to master, or a folder of tracks")
@@ -147,8 +147,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dither",
         action=argparse.BooleanOptionalAction,
-        default=False,
-        help="apply TPDF dither to 16-bit and 24-bit PCM output (default: %(default)s)",
+        help="apply TPDF dither to 16-bit and 24-bit PCM masters (on by default)",
     )
     add_log(parser)
     parser.add_argument(
@@ -509,6 +508,8 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     with ui.capture():
         for message in setup_messages:
             ui.debug(message)
-        if args.dither and not any(output.subtype in DITHER_BITS for output in tracks[0].results):
+        if args.dither is None:
+            args.dither = True
+        elif args.dither and not any(output.subtype in DITHER_BITS for output in tracks[0].results):
             ui.report(DITHER_NOTE)
         return run(tracks, references, args, ui, folder=folder, config=config)

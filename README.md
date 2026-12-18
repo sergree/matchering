@@ -21,6 +21,8 @@ Master a whole album with one reference. This keeps the folder structure, export
 uvx matchering mixes/ ref.wav masters/ --recursive -b 16 -b 24 --preview
 ```
 
+Matchering applies TPDF dither to 16-bit and 24-bit PCM masters by default. This changes the least significant bits of the samples. To turn it off, use `--no-dither` or pass `dither=False` to `pcm16()`, `pcm24()`, or `Result` in Python.
+
 Run `uvx matchering --help` for all options. To install the `matchering` command, use `uv tool install matchering` or `pipx install matchering`.
 
 Format support depends on your version of libsndfile. [FFmpeg](https://www.ffmpeg.org/download.html) can decode additional input formats.

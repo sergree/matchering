@@ -141,12 +141,12 @@ SIGNATURES = [
             ("subtype", EMPTY),
             ("use_limiter", True),
             ("normalize", True),
-            ("dither", False),
+            ("dither", True),
         ],
         id="Result",
     ),
-    pytest.param(pcm16, [("file", EMPTY), ("dither", False)], id="pcm16"),
-    pytest.param(pcm24, [("file", EMPTY), ("dither", False)], id="pcm24"),
+    pytest.param(pcm16, [("file", EMPTY), ("dither", True)], id="pcm16"),
+    pytest.param(pcm24, [("file", EMPTY), ("dither", True)], id="pcm24"),
 ]
 
 CONFIG_DEFAULTS = {

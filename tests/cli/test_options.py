@@ -93,7 +93,7 @@ def test_preview_uses_the_highest_requested_bit_depth(audio, tmp_path: Path) -> 
 def test_sample_rate_and_dither_flags_are_parsed() -> None:
     parser = cli.build_parser()
     plain = parser.parse_args(["a.wav", "b.wav", "c.wav"])
-    assert plain.sample_rate is None and plain.dither is False
+    assert plain.sample_rate is None and plain.dither is None
     assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--sample-rate", "48000"]).sample_rate == 48000
     assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--sample-rate", "auto"]).sample_rate == "auto"
     assert parser.parse_args(["a.wav", "b.wav", "c.wav", "--dither"]).dither
@@ -174,20 +174,21 @@ def test_mp3_takes_only_its_own_sample_rates(audio, tmp_path: Path) -> None:
 
 
 def test_dither_flag_reaches_the_results(audio, tmp_path: Path) -> None:
-    plain, dithered, expected = tmp_path / "plain.wav", tmp_path / "dithered.wav", tmp_path / "library.wav"
-    assert run(audio.target, audio.reference, plain)[0] == 0
-    assert run(audio.target, audio.reference, tmp_path / "off.wav", "--no-dither")[0] == 0
-    assert run(audio.target, audio.reference, dithered, "--dither")[0] == 0
-    matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(expected), dither=True)])
-    assert dithered.read_bytes() == expected.read_bytes()
-    # Dither is off by default
-    assert plain.read_bytes() == (tmp_path / "off.wav").read_bytes() != dithered.read_bytes()
+    default, on, off = tmp_path / "default.wav", tmp_path / "on.wav", tmp_path / "off.wav"
+    assert run(audio.target, audio.reference, default)[0] == 0
+    code, out = run(audio.target, audio.reference, on, "--dither")
+    assert code == 0 and cli.DITHER_NOTE not in out
+    assert run(audio.target, audio.reference, off, "--no-dither")[0] == 0
+    expected = tmp_path / "library.wav"
+    matchering.process(audio.target, audio.reference, [matchering.pcm16(expected, dither=False)])
+    assert default.read_bytes() == on.read_bytes() != off.read_bytes()
+    assert off.read_bytes() == expected.read_bytes()
 
 
 def test_dither_in_a_folder(audio, tmp_path: Path) -> None:
     folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target})
     masters, report = tmp_path / "masters", tmp_path / "report.json"
-    options = ["--format", "flac", "-b", "24", "--dither", "--report", report]
+    options = ["--format", "flac", "-b", "24", "--report", report]
     assert run(folder, audio.reference, masters, *options)[0] == 0
     expected = tmp_path / "library.flac"
     matchering.process(str(audio.target), str(audio.reference), [matchering.pcm24(str(expected), dither=True)])
@@ -200,23 +201,27 @@ def test_dither_in_a_folder(audio, tmp_path: Path) -> None:
 
 def test_cli_previews_are_never_dithered(audio, tmp_path: Path) -> None:
     assert run(audio.target, audio.reference, tmp_path / "a.wav", "--preview")[0] == 0
-    assert run(audio.target, audio.reference, tmp_path / "b.wav", "--preview", "--dither")[0] == 0
-    assert (tmp_path / "a.preview.wav").read_bytes() == (tmp_path / "b.preview.wav").read_bytes()
-    assert (tmp_path / "a.wav").read_bytes() != (tmp_path / "b.wav").read_bytes()
+    assert run(audio.target, audio.reference, tmp_path / "b.wav", "--preview", "--no-dither")[0] == 0
+    # This track fits in a preview, so its undithered master is the exact reference
+    preview = sf.read(tmp_path / "a.preview.wav")[0]
+    assert np.array_equal(preview, sf.read(tmp_path / "b.preview.wav")[0])
+    assert np.array_equal(preview, sf.read(tmp_path / "b.wav")[0])
+    assert not np.array_equal(preview, sf.read(tmp_path / "a.wav")[0])
 
 
-def test_cli_explains_when_dither_is_skipped(audio, tmp_path: Path) -> None:
-    code, out = run(audio.target, audio.reference, tmp_path / "float.wav", "--dither", "-b", "32")
-    assert code == 0 and cli.DITHER_NOTE in out
-    code, out = run(audio.target, audio.reference, tmp_path / "plain.wav", "--dither")
+@pytest.mark.parametrize(("extension", "subtype"), [("wav", "FLOAT"), ("mp3", "MPEG_LAYER_III"), ("ogg", "VORBIS")])
+def test_cli_explains_skipped_dither_only_when_requested(audio, tmp_path: Path, extension: str, subtype: str) -> None:
+    if not sf.check_format(extension, subtype):
+        pytest.skip(f"this libsndfile cannot write {subtype}")
+    bits = ["-b", "32"] if subtype == "FLOAT" else []
+    report = tmp_path / "report.json"
+    code, out = run(audio.target, audio.reference, tmp_path / f"default.{extension}", *bits, "--report", report)
     assert code == 0 and cli.DITHER_NOTE not in out
-    if sf.check_format("MP3", "MPEG_LAYER_III"):
-        report = tmp_path / "report.json"
-        assert run(audio.target, audio.reference, tmp_path / "master.mp3", "--dither", "--report", report)[0] == 0
-        document = json.loads(report.read_bytes())
-        assert document["settings"]["dither"] is True
-        # The report says what really happened to the file
-        assert document["tracks"][0]["report"]["results"][0]["dither"] is False
+    document = json.loads(report.read_bytes())
+    assert document["settings"]["dither"] is True
+    assert document["tracks"][0]["report"]["results"][0]["dither"] is False
+    code, out = run(audio.target, audio.reference, tmp_path / f"explicit.{extension}", *bits, "--dither")
+    assert code == 0 and cli.DITHER_NOTE in out
 
 
 def test_the_probe_decodes_one_frame_through_a_pipe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

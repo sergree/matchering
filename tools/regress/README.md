@@ -1,6 +1,6 @@
 # Regression stand
 
-Answers one question about your change: did the sound move or not. It runs the working tree and a released matchering on the same audio, in two environments with the same dependencies, and compares everything they write.
+The regression suite runs the working tree and a released version of Matchering on the same audio in two environments with the same dependencies. It compares all outputs with dither disabled to match 2.0.6. The [dither tests](../../tests/test_dither.py) check the default PCM exports separately.
 
 ## Run
 

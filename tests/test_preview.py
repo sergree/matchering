@@ -37,7 +37,7 @@ def test_previews_of_a_short_track_are_the_whole_track(audio, tmp_path) -> None:
         str(audio.target),
         str(audio.reference),
         [matchering.pcm16(str(result))],
-        preview_target=matchering.pcm16(str(target_preview)),
+        preview_target=matchering.pcm16(target_preview, dither=False),
         preview_result=matchering.pcm16(str(result_preview)),
     )
     assert np.array_equal(sf.read(result_preview)[0], sf.read(result)[0])
@@ -60,10 +60,10 @@ def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path)
     matchering.process(
         str(target),
         str(audio.reference),
-        [matchering.pcm16(str(result_file))],
+        [matchering.pcm16(result_file, dither=False)],
         settings,
-        matchering.pcm16(str(target_preview)),
-        matchering.pcm16(str(result_preview)),
+        matchering.pcm16(target_preview, dither=False),
+        matchering.pcm16(result_preview, dither=False),
     )
     result = sf.read(result_file)[0]
     window, step, margin = settings.preview_size, settings.preview_analysis_step, settings.preview_fade_size

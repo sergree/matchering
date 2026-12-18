@@ -32,7 +32,7 @@ class Result:
         subtype: str,
         use_limiter: bool = True,
         normalize: bool = True,
-        dither: bool = False,
+        dither: bool = True,
     ):
         _, file_ext = os.path.splitext(file)
         file_ext = file_ext[1:].upper()
@@ -64,9 +64,9 @@ class Result:
         return self.dither and self.subtype.upper() in DITHER_BITS
 
 
-def pcm16(file: str | os.PathLike[str], dither: bool = False) -> Result:
+def pcm16(file: str | os.PathLike[str], dither: bool = True) -> Result:
     return Result(file, "PCM_16", dither=dither)
 
 
-def pcm24(file: str | os.PathLike[str], dither: bool = False) -> Result:
+def pcm24(file: str | os.PathLike[str], dither: bool = True) -> Result:
     return Result(file, "PCM_24", dither=dither)
