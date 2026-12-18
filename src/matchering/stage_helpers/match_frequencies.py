@@ -52,14 +52,14 @@ def __smooth_exponentially(matching_fft: np.ndarray, config: Config) -> np.ndarr
         )
     )
 
-    interpolator = interpolate.interp1d(grid_linear, matching_fft, "cubic")
+    interpolator = interpolate.make_interp_spline(grid_linear, matching_fft, k=3)
     matching_fft_log = interpolator(grid_logarithmic)
 
     matching_fft_log_filtered = smooth_lowess(
         matching_fft_log, config.lowess_frac, config.lowess_it, config.lowess_delta
     )
 
-    interpolator = interpolate.interp1d(grid_logarithmic, matching_fft_log_filtered, "cubic", fill_value="extrapolate")
+    interpolator = interpolate.make_interp_spline(grid_logarithmic, matching_fft_log_filtered, k=3)
     matching_fft_filtered = interpolator(grid_linear)
 
     matching_fft_filtered[0] = 0

@@ -42,11 +42,13 @@ uv run python tools/regress/regress.py --quick
 
 Use `--quick` while you work. Run the full suite without `--quick` before submitting your changes.
 
+The regression suite turns off dither to match 2.0.6. The [dither tests](tests/test_dither.py) cover the default 16-bit and 24-bit PCM exports separately.
+
 | Class | What changes | What we check in 2.x |
 |---|---|---|
 | A | No changes to the math (e.g. memory optimizations or packaging) | Audio samples must match 2.0.6 bit for bit. |
 | B | Different calculations, same intended sound (e.g. a new resampler) | Run with `--tolerance` and share the results. The maintainer must approve the change. |
-| C | A deliberate change in sound (e.g. dither or a new limiter) | The feature must be off by default. The maintainer makes the final call after a blind listening test. |
+| C | A deliberate change in sound (e.g. a new limiter) | Keep it off by default. Dither is the only exception. The maintainer makes the final call after a blind listening test. |
 
 For class B, all test cases must stay within these limits compared with 2.0.6.
 

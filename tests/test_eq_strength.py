@@ -223,7 +223,7 @@ def test_strength_goes_before_smoothing(monkeypatch: pytest.MonkeyPatch) -> None
     logarithmic = config.internal_sample_rate * 0.5 * np.logspace(np.log10(4 / config.fft_size), 0, points)
 
     def curve(values: np.ndarray) -> np.ndarray:
-        return interpolate.interp1d(linear, values, "cubic")(logarithmic)
+        return interpolate.make_interp_spline(linear, values, k=3)(logarithmic)
 
     # The smoother gets the weakened curve, not the full one and not a curve weakened after interpolation
     np.testing.assert_allclose(seen[0], curve(matching**0.7), rtol=1e-10, atol=0)

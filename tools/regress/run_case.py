@@ -22,6 +22,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 # With --own, names of the own tracks never reach the log, meta.json or the console.
 
 import argparse
+import inspect
 import json
 import re
 import sys
@@ -141,8 +142,10 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
         lines.append(hide(hide_output_paths(" ".join(str(part) for part in parts))))
 
     mg.log(default_handler=collect, show_codes=True)
+    # Match the undithered output of 2.0.6, which has no dither argument
+    options = {"dither": False} if "dither" in inspect.signature(mg.Result).parameters else {}
     results = [
-        mg.Result(str(out / name), subtype, use_limiter=use_limiter, normalize=normalize)
+        mg.Result(str(out / name), subtype, use_limiter=use_limiter, normalize=normalize, **options)
         for name, subtype, use_limiter, normalize in RESULTS
     ]
     reference = [str(audio / name) for name in case.references]
@@ -152,8 +155,8 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
             target=str(audio / case.target),
             reference=reference[0] if len(reference) == 1 else reference,
             results=results,
-            preview_target=mg.Result(str(out / PREVIEWS[0]), "MPEG_LAYER_III"),
-            preview_result=mg.Result(str(out / PREVIEWS[1]), "MPEG_LAYER_III"),
+            preview_target=mg.Result(str(out / PREVIEWS[0]), "MPEG_LAYER_III", **options),
+            preview_result=mg.Result(str(out / PREVIEWS[1]), "MPEG_LAYER_III", **options),
         )
         status, error = "OK", None
     except Exception as exc:

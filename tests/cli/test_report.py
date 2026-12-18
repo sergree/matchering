@@ -56,7 +56,7 @@ def test_report_holds_the_track_with_final_paths(audio, tmp_path: Path) -> None:
         "bit_depths": [16, 24],
         "preview": False,
         "internal_sample_rate": 44100,
-        "dither": False,
+        "dither": True,
     }
     assert document["references"] == [str(audio.reference)]
     assert document["weights"] == {"levels": None, "frequencies": None}
@@ -69,7 +69,7 @@ def test_report_holds_the_track_with_final_paths(audio, tmp_path: Path) -> None:
     assert track["outputs"] == [str(tmp_path / "a.16.wav"), str(tmp_path / "a.24.wav")]
     results = track["report"]["results"]
     assert sorted(Path(item["file"]).name for item in results) == ["a.16.wav", "a.24.wav"]
-    assert [item["dither"] for item in results] == [False, False]
+    assert [item["dither"] for item in results] == [True, True]
     assert Path(results[0]["file"]) == tmp_path / "a.16.wav"
     loudness = results[0]["loudness"]
     target = track["report"]["target"]
@@ -89,7 +89,8 @@ def test_report_settings_follow_the_flags(audio, tmp_path: Path) -> None:
         return json.loads(report.read_text(encoding="utf-8"))["settings"]
 
     assert settings("default")["bit_depths"] == [16]
-    plain = settings("plain", "--no-limiter", "--eq-strength", "0.5", "-b", "24")
+    plain = settings("plain", "--no-limiter", "--eq-strength", "0.5", "-b", "24", "--no-dither")
+    assert plain["dither"] is False
     assert (plain["eq_strength"], plain["limiter"], plain["normalize"], plain["bit_depths"]) == (0.5, False, True, [24])
     # Level matching still runs when final normalization is off
     assert settings("raw", "--no-limiter", "--dont-normalize")["normalize"] is False

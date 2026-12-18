@@ -50,12 +50,14 @@ def test_a_master_keeps_the_rate_and_the_length_of_its_target(track_at, log, tmp
     seconds = 1.5 if rate >= 176400 else 2.0
     target = track_at("target", rate, seconds, 220.0, 0.3, 1)
     reference = track_at("loud", rate, seconds + 0.5, 330.0, 1.0, 2)
-    result = tmp_path / "master.wav"
-    matchering.process(str(target), str(reference), [matchering.pcm16(str(result))], at(rate))
+    result, plain = tmp_path / "master.wav", tmp_path / "plain.wav"
+    outputs = [matchering.pcm16(result), matchering.pcm16(plain, dither=False)]
+    matchering.process(target, reference, outputs, at(rate))
     data, sample_rate = sf.read(result, always_2d=True)
     assert (sample_rate, len(data)) == (rate, sf.info(target).frames)
-    # The loud reference makes the limiter work, and its ceiling holds at every rate
-    assert CEILING - 1 <= np.abs(data).max() * 2**15 <= CEILING
+    # Dither runs after the limiter and can move a peak one step above its ceiling
+    assert CEILING - 1 <= np.abs(sf.read(plain)[0]).max() * 2**15 <= CEILING
+    assert CEILING - 1 <= np.abs(data).max() * 2**15 <= CEILING + 1
     # The level corrections converge at every rate
     coefficients = re.findall(r"The RMS coefficient is: (-?[\d.]+) dB", log.debug_text())
     assert abs(float(coefficients[-1])) < 0.01

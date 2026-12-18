@@ -20,11 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `--report report.json` writes one JSON report for a track or an entire batch and adds loudness and true peak to the CLI summary. These measurements are off by default.
 - `--sample-rate` sets the output sample rate in Hz (default 44100). Use `auto` to match each target, including tracks decoded by FFmpeg. Both modes support 32000, 44100, 48000, 88200, 96000, 176400, and 192000 Hz. MP3 output supports only the first three. Use `matchering profile --sample-rate N` to create a profile at a specific rate. ([matchering-cli#6](https://github.com/sergree/matchering-cli/pull/6), [@mlavrinenko](https://github.com/mlavrinenko))
 - `Config(fft_size="auto")` uses 8192 samples at 88.2 and 96 kHz, 16384 at 176.4 and 192 kHz, and 4096 at other rates. This preserves bass resolution at higher sample rates. The CLI selects the FFT size automatically. The Python API still defaults to 4096.
-- Enable TPDF dither for 16-bit and 24-bit PCM output with `--dither` in the CLI or `dither=True` in `Result`, `pcm16()`, or `pcm24()`. Dither is off by default. Floating-point, MP3, and Ogg Vorbis output ignore this setting. ([#27](https://github.com/sergree/matchering/issues/27))
+- TPDF dither is on by default for 16-bit and 24-bit PCM output. It changes the least significant bits of the samples. To disable it, use `--no-dither` in the CLI or pass `dither=False` to `Result`, `pcm16()`, or `pcm24()`. Floating-point output, MP3, Ogg Vorbis, and CLI previews are unaffected. ([#27](https://github.com/sergree/matchering/issues/27))
 - In `Report.to_dict()` and CLI reports, each result has a `dither` field that shows whether dither was applied. CLI reports also include the actual `sample_rate` and `fft_size` for each processed track.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
 - The package includes a `py.typed` marker so type checkers can use its annotations.
-- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare the output with 2.0.6 bit for bit.
+- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare undithered samples with 2.0.6 bit for bit.
 
 ### Changed
 
@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The CLI explains how to resolve sample rate and FFT size mismatches when using a profile (error `4108`).
 - The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.
 - Package metadata now identifies the license as `GPL-3.0-or-later` using SPDX.
+- The matching EQ now uses `scipy.interpolate.make_interp_spline` instead of the legacy `interp1d`. EQ curves and output samples matched bit for bit in regression tests.
 
 ### Removed
 

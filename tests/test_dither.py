@@ -86,7 +86,7 @@ def test_dithered_output_is_rounding_plus_tpdf_noise(audio, studio, subtype: str
     matchering.process(
         str(audio.target),
         str(audio.reference),
-        [Result(str(plain), subtype, dither=False), Result(str(dithered), subtype, dither=True)],
+        [Result(plain, subtype, dither=False), Result(dithered, subtype)],
     )
     master = studio.of(f"plain.{extension}")
     samples = integers(dithered, subtype)
@@ -205,23 +205,21 @@ def test_the_report_says_where_dither_was_applied(audio, tmp_path) -> None:
     assert [item["dither"] for item in report.to_dict()["results"]] == [True, True, False]
     # Measure loudness before adding dither
     plain = matchering.process(
-        str(audio.target), str(audio.reference), [pcm16(str(tmp_path / "plain.wav"))], measure_loudness=True
+        audio.target, audio.reference, [pcm16(tmp_path / "plain.wav", dither=False)], measure_loudness=True
     )
     assert (plain.target, plain.results[0].loudness) == (report.target, report.results[0].loudness)
 
 
 def test_results_of_one_call_match_separate_calls(audio, tmp_path) -> None:
     outputs = [
-        pcm16(str(tmp_path / "16.wav"), dither=True),
-        pcm24(str(tmp_path / "24.wav"), dither=True),
+        pcm16(tmp_path / "16.wav"),
+        pcm24(tmp_path / "24.wav"),
         Result(str(tmp_path / "32.wav"), "FLOAT"),
     ]
     matchering.process(str(audio.target), str(audio.reference), outputs)
     for number, output in enumerate(outputs):
         alone = tmp_path / f"alone{number}{Path(output.file).suffix}"
-        matchering.process(
-            str(audio.target), str(audio.reference), [Result(str(alone), output.subtype, dither=output.dither)]
-        )
+        matchering.process(audio.target, audio.reference, [Result(alone, output.subtype, dither=True)])
         assert np.array_equal(sf.read(output.file)[0], sf.read(alone)[0])
 
 
@@ -243,18 +241,18 @@ def test_a_preview_follows_the_dither_setting_of_its_result(audio, tmp_path, whi
 
 
 def test_dither_applies_to_16_and_24_bit_integer_output_only() -> None:
-    assert not Result("out.wav", "PCM_16").dithered
-    assert not Result("out.wav", "PCM_16").dither
-    assert pcm16("out.wav", dither=True).dithered
-    assert pcm24("out.flac", dither=True).dithered
-    assert not Result("out.wav", "FLOAT", dither=True).dithered
-    assert not Result("out.mp3", "MPEG_LAYER_III", dither=True).dithered
+    assert pcm16("out.wav").dithered
+    assert pcm24("out.flac").dithered
+    assert not pcm16("out.wav", dither=False).dithered
+    assert not pcm24("out.flac", dither=False).dithered
+    assert not Result("out.wav", "FLOAT").dithered
+    assert not Result("out.mp3", "MPEG_LAYER_III").dithered
 
 
 def test_the_log_names_the_dither(audio, tmp_path, log) -> None:
     matchering.process(
         str(audio.target),
         str(audio.reference),
-        [pcm16(str(tmp_path / "plain.wav")), pcm16(str(tmp_path / "dithered.wav"), dither=True)],
+        [pcm16(tmp_path / "plain.wav", dither=False), pcm16(tmp_path / "dithered.wav")],
     )
     assert log.debug_text().count("Dithering the RESULT with TPDF noise before PCM_16...") == 1
