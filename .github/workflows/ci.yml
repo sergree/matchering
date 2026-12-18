@@ -114,7 +114,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: ffmpeg -version
       - run: uv run --locked pytest -m ffmpeg
-      - run: uv run --locked python tools/regress/regress.py --quick --resample-tolerance
+      - run: uv run --locked python tools/regress/regress.py --quick --resample-tolerance --convolution-tolerance
 
   lowest:
     name: Verify minimum dependency versions

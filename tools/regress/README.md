@@ -5,13 +5,13 @@ The regression suite runs the working tree and a released version of Matchering 
 ## Run
 
 ```
-python tools/regress/regress.py --resample-tolerance
+python tools/regress/regress.py --resample-tolerance --convolution-tolerance
 ```
 
 Keep `uv` and `ffmpeg` on `PATH`. If your Python environment lacks NumPy, SoundFile or SciPy, let `uv` supply them for this run.
 
 ```
-uv run --with numpy --with soundfile --with scipy python tools/regress/regress.py --resample-tolerance
+uv run --with numpy --with soundfile --with scipy python tools/regress/regress.py --resample-tolerance --convolution-tolerance
 ```
 
 A run downloads no audio. `uv` itself may fetch packages on the first run and keeps them in its cache; with `--offline` nothing touches the network and `uv` only uses its cache. The first run also writes about 0.5 GB of synthetic audio into `.regress-audio/`.
@@ -24,7 +24,10 @@ All the cases of one side run in a single process, so the import of the library 
 
 ## What one case checks
 
-Matchering uses the same filter as 2.0.6, but the order of floating-point operations has changed. CI uses `--resample-tolerance` to allow small differences only when the base resampled audio. The suite checks this against the base run's intermediate files, log and call count. For these cases it compares the audio and EQ curves against the limits below and checks the coded messages in the log. The preview window must still match exactly.
+CI compares undithered output with 2.0.6. The order of floating-point operations has changed in two places.
+
+- If the base resampled audio, `--resample-tolerance` applies the limits below to the audio and EQ curves. The suite checks the base run's intermediate files, log and call count. Coded messages and the preview window must still match exactly.
+- Otherwise, `--convolution-tolerance` allows rounding in WAV masters only when both logs show EQ convolution and the track exceeds twice the default filter length (8,192 frames). The same RMS and true peak limits apply. Each sample may move by at most one PCM step or, for FLOAT, one float32 step at full scale. Both MP3 previews and EQ curves must match exactly. In the debug log, the RMS correction may read `-0.0000 dB` or `0.0000 dB` for the same rounded gain.
 
 Every case requests 16-bit and 24-bit PCM masters, two floating-point masters without limiting (one normalized), and previews of the target and the result. Each file must have the expected format and at least one frame. Strict mode also checks the following.
 
@@ -43,7 +46,8 @@ Anything else fails: a planned case that did not run on both sides, a runner tha
 | `--base matchering==2.0.6` | the release to compare with |
 | `--audio-dir <folder>` | where the synthetic and CC0 audio lives (default `.regress-audio/` in the repository) |
 | `--own <folder>` | your own tracks: audio and `cases.toml` in that folder, shown as `own_01`...; their path and names never reach the console, `run.log` or `meta.json` |
-| `--resample-tolerance` | Apply the limits below only if the base resampled audio. Without either tolerance flag, all cases are strict. |
+| `--resample-tolerance` | Apply the limits below only if the base resampled audio. |
+| `--convolution-tolerance` | Allow rounding in masters after EQ convolution. Without any tolerance flags, all cases are strict. |
 | `--tolerance` | Apply limits to every case. EQ may change by up to 0.05 dB and true peak may rise by up to 0.01 dB. The relative RMS difference must stay below -70 dB. |
 | `--cc0` | add the CC0 tracks into `<audio folder>/cc0/`; off by default, and the only thing in a run that downloads audio |
 | `--require-cc0` | with `--cc0`: fail when the tracks cannot be downloaded |

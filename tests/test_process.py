@@ -25,10 +25,9 @@ import pytest
 import soundfile as sf
 
 import matchering
-import matchering.stages
 from matchering import Config, Result
 from matchering.log import Code, ModuleError
-from matchering.stage_helpers import analyze_levels, get_rms_c_and_amplify_pair, normalize_reference
+from matchering.stage_helpers import analyze_levels, get_rms_c_and_amplify_pair, match_frequencies, normalize_reference
 from matchering.stage_helpers.match_frequencies import average_fft
 from matchering.stages import _normalize_weights, _run_stages, main
 
@@ -208,19 +207,19 @@ def test_the_eq_is_made_from_the_amplified_loudest_pieces(audio, tmp_path, monke
     gain = reference_rms / max(config.min_value, target_rms)
 
     seen: list[tuple[str, np.ndarray, np.ndarray]] = []
-    get_fir = matchering.stages.get_fir
+    fir_from_spectrum = match_frequencies.fir_from_spectrum
 
-    def spy(target_pieces: np.ndarray, reference_fft: np.ndarray, name: str, config: Config) -> np.ndarray:
-        seen.append((name, target_pieces.copy(), reference_fft.copy()))
-        return get_fir(target_pieces, reference_fft, name, config)
+    def spy(target_fft: np.ndarray, reference_fft: np.ndarray, name: str, config: Config) -> np.ndarray:
+        seen.append((name, target_fft.copy(), reference_fft.copy()))
+        return fir_from_spectrum(target_fft, reference_fft, name, config)
 
-    monkeypatch.setattr(matchering.stages, "get_fir", spy)
+    monkeypatch.setattr(match_frequencies, "fir_from_spectrum", spy)
     matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(tmp_path / "result.wav"))])
 
     # Mid and side pieces are moved to the reference level before the spectra are compared
     assert [name for name, _, _ in seen] == ["mid", "side"]
-    np.testing.assert_array_equal(seen[0][1], target_mid_loudest * gain)
-    np.testing.assert_array_equal(seen[1][1], target_side_loudest * gain)
+    np.testing.assert_array_equal(seen[0][1], average_fft(target_mid_loudest * gain, sample_rate, config.fft_size))
+    np.testing.assert_array_equal(seen[1][1], average_fft(target_side_loudest * gain, sample_rate, config.fft_size))
     np.testing.assert_array_equal(seen[0][2], average_fft(mid_loudest, sample_rate, config.fft_size))
     np.testing.assert_array_equal(seen[1][2], average_fft(side_loudest, sample_rate, config.fft_size))
 

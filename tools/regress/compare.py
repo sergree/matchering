@@ -30,12 +30,14 @@ import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
 from common import (
+    CONVOLUTION_LINE,
     EQ_MAX_DIFF_DB,
     FIR_LINE,
     NATIVE,
@@ -63,6 +65,10 @@ CODED_LINE = re.compile(r"^\d{4}: ")
 TIMING_LINE = re.compile(r"done in \d+\.\d+ seconds")
 NUMBERED_REFERENCE = re.compile(r"\bREFERENCE_\d+")
 FULL_SCALE = {"int16": 32768.0, "int32": 2147483648.0}
+# One PCM step, or one float32 step at full scale
+ROUNDING_STEP = {"PCM_16": 2**-15, "PCM_24": 2**-23, "FLOAT": 2**-23}
+DEFAULT_FIR_LENGTH = 4096
+NEGATIVE_ZERO_RMS = "The RMS coefficient is: -0.0000 dB"
 
 
 @dataclass
@@ -148,7 +154,9 @@ def check_format(name: str, side: str, facts: tuple, report: Report) -> None:
         report.fail(f"{name}: the {side} has {facts[4]} frames")
 
 
-def check_audio(name: str, old: Path, new: Path, tolerance: bool, report: Report) -> None:
+def check_audio(
+    name: str, old: Path, new: Path, tolerance: bool, report: Report, *, convolution_rounding: bool = False
+) -> None:
     facts_old, a = load(old)
     facts_new, b = load(new)
     check_format(name, "base", facts_old, report)
@@ -165,6 +173,9 @@ def check_audio(name: str, old: Path, new: Path, tolerance: bool, report: Report
         return
     whole, edges = difference(x, y, facts_old[2])
     peak_rise = true_peak_rise(old, new)
+    # For short inputs SciPy falls back to a single FFT. Keep those comparisons strict.
+    if convolution_rounding and len(a) > 2 * DEFAULT_FIR_LENGTH:
+        tolerance = np.max(np.abs(x - y)) <= ROUNDING_STEP.get(facts_old[1], 0.0)
     if not tolerance:
         report.fail(
             f"{name}: {np.count_nonzero(x != y)} samples differ, the loudest by {np.max(np.abs(x - y)):.3e}. "
@@ -289,7 +300,15 @@ def check_side(
 
 
 def compare_case(
-    name: str, old: Path, new: Path, tolerance: bool, redact: Callable[[str], str], report: Report, case: Case | None
+    name: str,
+    old: Path,
+    new: Path,
+    tolerance: bool,
+    redact: Callable[[str], str],
+    report: Report,
+    case: Case | None,
+    *,
+    convolution_tolerance: bool = False,
 ) -> None:
     logs = [
         check_side(name, "base", old, case, redact, report),
@@ -304,9 +323,15 @@ def compare_case(
         and metas[0].get("preview_window") != metas[1].get("preview_window")
     ):
         report.fail(f"preview window {metas[0].get('preview_window')} became {metas[1].get('preview_window')}")
+    rounding = (
+        convolution_tolerance
+        and not tolerance
+        and all(lines is not None and CONVOLUTION_LINE in lines for lines in logs)
+    )
+    check_master = partial(check_audio, convolution_rounding=rounding)
     for name_of_file in OUTPUTS:
         if (old / name_of_file).is_file() and (new / name_of_file).is_file():
-            check_file = check_preview if name_of_file in PREVIEWS else check_audio
+            check_file = check_preview if name_of_file in PREVIEWS else check_master
             guarded(
                 report,
                 name_of_file,
@@ -333,6 +358,11 @@ def compare_case(
         if tolerance:
             log_old = [line for line in log_old if CODED_LINE.match(line)]
             log_new = [line for line in log_new if CODED_LINE.match(line)]
+        elif rounding:
+            # A correction within rounding error of unity can print either sign of zero
+            zero = NEGATIVE_ZERO_RMS.replace("-", "")
+            log_old = [zero if line == NEGATIVE_ZERO_RMS else line for line in log_old]
+            log_new = [zero if line == NEGATIVE_ZERO_RMS else line for line in log_new]
         if log_old != log_new:
             pair = next(((a, b) for a, b in zip(log_old, log_new, strict=False) if a != b), (None, None))
             report.fail(
@@ -354,6 +384,7 @@ def compare(
     plan: dict[str, Case] | None = None,
     *,
     resample_tolerance: bool = False,
+    convolution_tolerance: bool = False,
 ) -> tuple[dict[str, Report], Report]:
     """Compare every case that ran on both sides; return a report per case and one for everything else.
     With a plan, every planned case must have run on both sides and nothing else may have run."""
@@ -377,7 +408,14 @@ def compare(
         # check_side verifies the base's captures against both the log and the call count
         allow = tolerance or (resample_tolerance and (old_cases[name] / "resample_01.npy").is_file())
         compare_case(
-            name, old_cases[name], new_cases[name], allow, redact, reports[name], plan.get(name) if plan else None
+            name,
+            old_cases[name],
+            new_cases[name],
+            allow,
+            redact,
+            reports[name],
+            plan.get(name) if plan else None,
+            convolution_tolerance=convolution_tolerance,
         )
     if not reports:
         overall.fail("no cases to compare: zero against zero is a failure, not a pass")
@@ -406,7 +444,13 @@ def main() -> int:
     parser.add_argument("candidate", type=Path)
     add_tolerance_options(parser)
     args = parser.parse_args()
-    reports, overall = compare(args.base, args.candidate, args.tolerance, resample_tolerance=args.resample_tolerance)
+    reports, overall = compare(
+        args.base,
+        args.candidate,
+        args.tolerance,
+        resample_tolerance=args.resample_tolerance,
+        convolution_tolerance=args.convolution_tolerance,
+    )
     return 0 if show(reports, overall) else 1
 
 

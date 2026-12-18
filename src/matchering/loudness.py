@@ -34,10 +34,10 @@ SHELF_48K = ([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.6
 HIGH_PASS_48K = ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621])
 # Match the high-pass gain to the published filter at this frequency or below Nyquist
 REFERENCE_FREQUENCY = 20000.0
-# Long tracks are measured in blocks, so memory stays flat
+# Keep the 60 s boundaries for cumulative sums, but filter in smaller blocks
 BLOCK_SECONDS = 60
-# Half the length of the polyphase filter that resample_poly builds, with a margin
-MARGIN = 10 * OVERSAMPLING
+FILTER_BLOCK = 32768
+TRUE_PEAK_RADIUS = 10
 
 
 def __roots(polynomial: list[float]) -> tuple[complex, complex]:
@@ -116,15 +116,28 @@ def integrated_lufs(array: np.ndarray, sample_rate: int) -> float | None:
     powers = []
     for start in range(0, len(array), step):
         chunk = array[start : start + step]
-        filtered, shelf_state = signal.lfilter(shelf_b, shelf_a, chunk, axis=0, zi=shelf_state)
-        filtered, high_pass_state = signal.lfilter(high_pass_b, high_pass_a, filtered, axis=0, zi=high_pass_state)
-        joined = np.concatenate((carried, np.square(filtered.real).sum(axis=1)))
-        cumulative = np.concatenate(([0.0], np.cumsum(joined)))
+        cumulative = np.empty(block + len(chunk))
+        cumulative[0] = 0.0
+        cumulative[1:block] = carried
+        for offset in range(0, len(chunk), FILTER_BLOCK):
+            part = chunk[offset : offset + FILTER_BLOCK]
+            filtered, shelf_state = signal.lfilter(shelf_b, shelf_a, part, axis=0, zi=shelf_state)
+            filtered, high_pass_state = signal.lfilter(high_pass_b, high_pass_a, filtered, axis=0, zi=high_pass_state)
+            energy = cumulative[block + offset : block + offset + len(part)]
+            squared = filtered.real
+            np.square(squared, out=squared)
+            if channels == 2:
+                np.add(squared[:, 0], squared[:, 1], out=energy)
+            else:
+                np.sum(squared, axis=1, out=energy)
+
+        carried[:] = cumulative[1 - block :]
+        np.cumsum(cumulative, out=cumulative)
+
         # Blocks end on the hop grid, the first one a block after the start of the track
         first_end = max(block, block + ((start - block) // hop + 1) * hop)
         offsets = np.arange(first_end, min(len(array), start + len(chunk)) + 1, hop) - start
         powers.extend((cumulative[offsets + block - 1] - cumulative[offsets - 1]).tolist())
-        carried = joined[-(block - 1) :]
     if not powers:
         return None
     power = np.asarray(powers) / block
@@ -138,17 +151,41 @@ def integrated_lufs(array: np.ndarray, sample_rate: int) -> float | None:
     return float(CALIBRATION_DB + 10 * np.log10(power[included].mean()))
 
 
+def _peak_phases(dtype: np.dtype) -> list[np.ndarray]:
+    # Match the Kaiser filter and centering of scipy.signal.resample_poly(x, 4, 1)
+    length = 2 * TRUE_PEAK_RADIUS * OVERSAMPLING + 1
+    taps = signal.firwin(length, 1 / OVERSAMPLING, window=("kaiser", 5.0))
+    if dtype.kind in "fc":
+        taps = taps.astype(dtype, copy=False)
+    taps *= OVERSAMPLING
+    return [taps[p::OVERSAMPLING][::-1] for p in range(OVERSAMPLING)]
+
+
 def true_peak_db(array: np.ndarray, sample_rate: int) -> float | None:
     """The loudest sample of the track oversampled 4 times. None for digital silence."""
-    step = BLOCK_SECONDS * sample_rate
+    if not array.size:
+        return None
+    if array.ndim == 1:
+        array = array[:, None]
+    channels = array.shape[1]
+    phases = _peak_phases(array.dtype)
+    radius = TRUE_PEAK_RADIUS
+    step = min(FILTER_BLOCK, BLOCK_SECONDS * sample_rate)
     peak = 0.0
     for start in range(0, len(array), step):
-        # The margins keep the edges of a block away from the ends of the polyphase filter
-        first, last = max(0, start - MARGIN), min(len(array), start + step + MARGIN)
-        upsampled = signal.resample_poly(array[first:last], OVERSAMPLING, 1, axis=0)
-        kept = upsampled[(start - first) * OVERSAMPLING : (min(len(array), start + step) - first) * OVERSAMPLING]
-        loudest = float(np.max(np.abs(kept), initial=0.0))
-        if math.isnan(loudest):
-            return math.nan
-        peak = max(peak, loudest)
+        first = start - radius
+        last = min(len(array), start + step) + radius
+        part = array[max(0, first) : last]
+        if first < 0 or last > len(array):
+            part = np.pad(part, ((max(0, -first), max(0, last - len(array))), (0, 0)))
+
+        # Each row follows one channel through the interleaved frames
+        windows = np.lib.stride_tricks.sliding_window_view(part.ravel(), 2 * radius * channels + 1)[:, ::channels]
+        for phase in phases:
+            # Only the first phase spans the full window
+            samples = np.einsum("ij,j->i", windows[:, -len(phase) :], phase)
+            loudest = float(np.max(np.abs(samples)))
+            if math.isnan(loudest):
+                return math.nan
+            peak = max(peak, loudest)
     return 20 * math.log10(peak) if peak > 0 else None

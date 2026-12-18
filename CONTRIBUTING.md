@@ -37,10 +37,10 @@ uv run pytest
 If you change audio processing, compare your output with Matchering 2.0.6 using the [audio regression tests](tools/regress/README.md). You'll need FFmpeg. The first run may download Python packages.
 
 ```sh
-uv run python tools/regress/regress.py --quick --resample-tolerance
+uv run python tools/regress/regress.py --quick --resample-tolerance --convolution-tolerance
 ```
 
-Drop `--quick` to run the full suite before submitting your changes. Keep `--resample-tolerance` when comparing with 2.0.6. It applies the class B limits below only to cases where 2.0.6 resampled audio. All other cases must match bit for bit.
+Drop `--quick` to run the full suite before submitting your changes. Keep both tolerance flags when comparing with 2.0.6. The [regression suite](tools/regress/README.md) applies the class B limits below to resampled audio. At the original sample rate it allows only small rounding differences in masters after block convolution. EQ curves and previews must still match exactly.
 
 The regression suite turns off dither to match 2.0.6. The [dither tests](tests/test_dither.py) cover the default 16-bit and 24-bit PCM exports separately.
 

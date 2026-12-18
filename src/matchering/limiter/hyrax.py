@@ -23,7 +23,7 @@ from scipy import signal
 from scipy.ndimage import maximum_filter1d
 
 from ..defaults import Config
-from ..dsp import flip, max_mix, rectify
+from ..dsp import rectify
 from ..log import debug
 from ..utils import make_odd, ms_to_samples
 
@@ -75,25 +75,29 @@ def __process_release(array: np.ndarray, config: Config) -> np.ndarray:
 def _limit(array: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
     # The limited array and the deepest dip of its gain envelope, 1.0 when no gain was needed
     debug("The limiter is started. Preparing the gain envelope...")
-    rectified = rectify(array, config.threshold)
+    hard_clip = rectify(array, config.threshold)
 
-    if np.all(np.isclose(rectified, 1.0)):
+    # Rectification puts every sample at or above 1
+    if np.isclose(hard_clip.max(initial=1.0), 1.0):
         debug("The limiter is not needed!")
         return array, 1.0
 
-    gain_hard_clip = flip(1.0 / rectified)
     # Each float64 envelope takes about 300 MiB for 15 minutes at 44.1 kHz
-    del rectified
+    np.divide(1.0, hard_clip, out=hard_clip)
+    np.subtract(1.0, hard_clip, out=hard_clip)
+
     debug("Modifying the gain envelope: attack stage...")
-    gain_attack, gain_hard_clip_slided = __process_attack(gain_hard_clip, config)
+    gain, peaks = __process_attack(hard_clip, config)
 
     debug("Modifying the gain envelope: hold / release stage...")
-    gain_release = __process_release(gain_hard_clip_slided, config)
-    del gain_hard_clip_slided
+    release = __process_release(peaks, config)
+    del peaks
 
     debug("Finalizing the gain envelope...")
-    gain = flip(max_mix(gain_hard_clip, gain_attack, gain_release))
-    del gain_hard_clip, gain_attack, gain_release
+    np.maximum(hard_clip, gain, out=gain)
+    np.maximum(gain, release, out=gain)
+    np.subtract(1.0, gain, out=gain)
+    del hard_clip, release
 
     # Applying gain per channel is faster on interleaved audio
     limited = np.empty_like(array, dtype=np.result_type(array, gain))

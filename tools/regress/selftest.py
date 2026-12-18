@@ -41,6 +41,7 @@ import soundfile as sf
 import regress
 import synthetic
 from common import (
+    CONVOLUTION_LINE,
     EQ_MAX_DIFF_DB,
     LIMITER_APPLIED,
     LIMITER_NOT_NEEDED,
@@ -434,6 +435,54 @@ def resample_tolerance_checks(work: Path, base: Path, candidate: Path, checker: 
     rewrite(output, scale(1.1))
     reports, _ = compare(old, new, resample_tolerance=True)
     checker.expect("a gain change after resampling fails", not reports["short"].ok)
+
+
+def convolution_tolerance_checks(work: Path, base: Path, candidate: Path, checker: Checker) -> None:
+    root = work / "convolution_tolerance"
+    old = shutil.copytree(base, root / "base")
+    new = shutil.copytree(candidate, root / "candidate")
+    output = new / "short" / "pcm16.wav"
+
+    def passes() -> bool:
+        reports, overall = compare(old, new, resample_tolerance=True, convolution_tolerance=True)
+        return overall.ok and reports["short"].ok
+
+    def one_step(data: np.ndarray) -> np.ndarray:
+        data[-1, 0] += 1
+        return data
+
+    rewrite(output, one_step)
+    checker.expect("a single FFT still requires a bitwise match", not passes())
+    add_log_line(old / "short" / "run.log", "The RMS coefficient is: -0.0000 dB")
+    add_log_line(new / "short" / "run.log", "The RMS coefficient is: 0.0000 dB")
+    # Extend the recording so that SciPy can split the convolution into blocks
+    original = old / "short" / output.name
+    rewrite(original, lambda data: np.tile(data, (20, 1)))
+    shutil.copyfile(original, output)
+    rewrite(output, one_step)
+    checker.expect("one step and a signed zero in the RMS log after block convolution pass", passes())
+    add_log_line(old / "short" / "run.log", "The RMS coefficient is: 0.0000 dB")
+    add_log_line(new / "short" / "run.log", "The RMS coefficient is: 0.0001 dB")
+    checker.expect("a nonzero change in the RMS log fails", not passes())
+    shutil.copyfile(old / "short" / "run.log", new / "short" / "run.log")
+    rewrite(output, one_step)
+    checker.expect("two steps fail even when the RMS difference is small", not passes())
+    shutil.copyfile(original, output)
+    rewrite(output, one_step)
+
+    curve = new / "short" / "lowess_01_out.npy"
+    change_array(curve, scale(1.000001))
+    checker.expect("convolution does not relax the EQ comparison", not passes())
+    shutil.copyfile(old / "short" / curve.name, curve)
+    preview = new / "short" / "preview_result.mp3"
+    with preview.open("ab") as stream:
+        stream.write(b"\x00")
+    checker.expect("convolution does not relax the preview comparison", not passes())
+    shutil.copyfile(old / "short" / preview.name, preview)
+    for folder in (old, new):
+        log = folder / "short" / "run.log"
+        log.write_text(log.read_text(encoding="utf-8").replace(CONVOLUTION_LINE, ""), encoding="utf-8")
+    checker.expect("no convolution means no rounding allowance", not passes())
 
 
 def compare_checks(work: Path, base: Path, candidate: Path, checker: Checker) -> None:
@@ -840,6 +889,7 @@ def main() -> int:
         )
         compare_checks(work, base, candidate, checker)
         resample_tolerance_checks(work, base, candidate, checker)
+        convolution_tolerance_checks(work, base, candidate, checker)
         preview_rate_checks(work, checker)
         own_checks(work, checker)
         cc0_checks(work, checker)
