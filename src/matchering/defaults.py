@@ -160,6 +160,7 @@ class Config:
         self.allow_equality = allow_equality
 
         _check(lowess_frac > 0, '"lowess_frac" must be greater than 0')
+        _check(lowess_frac <= 1, '"lowess_frac" must be less than or equal to 1')
         _check(lowess_it >= 0, '"lowess_it" must be greater than or equal to 0')
         _check(lowess_delta >= 0, '"lowess_delta" must be greater than or equal to 0')
         _check(isinstance(lowess_it, int), '"lowess_it" must be an integer')

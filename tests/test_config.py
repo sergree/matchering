@@ -94,6 +94,7 @@ BAD_CONFIG_SETTINGS = [
     ),
     pytest.param({"allow_equality": 1}, '"allow_equality" must be a bool', id="allow_equality-int"),
     pytest.param({"lowess_frac": 0}, '"lowess_frac" must be greater than 0', id="lowess_frac-zero"),
+    pytest.param({"lowess_frac": 1.01}, '"lowess_frac" must be less than or equal to 1', id="lowess_frac-too-big"),
     pytest.param({"lowess_it": -1}, '"lowess_it" must be greater than or equal to 0', id="lowess_it-negative"),
     pytest.param({"lowess_it": 0.5}, '"lowess_it" must be an integer', id="lowess_it-float"),
     pytest.param(
@@ -142,6 +143,7 @@ ACCEPTED_SETTINGS = [
     pytest.param({"clipping_samples_threshold": 0, "limited_samples_threshold": 1}, id="thresholds-minimum"),
     pytest.param({"allow_equality": True}, id="allow_equality"),
     pytest.param({"lowess_frac": 0.5, "lowess_it": 2, "lowess_delta": 0.0}, id="lowess"),
+    pytest.param({"lowess_frac": 1.0}, id="lowess_frac-one"),
     pytest.param(
         {"preview_size": 5.5, "preview_analysis_step": 1.5, "preview_fade_size": 0.5, "preview_fade_coefficient": 2},
         id="previews",

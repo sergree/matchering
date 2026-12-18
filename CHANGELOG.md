@@ -29,9 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Matchering now resamples audio in blocks using NumPy and the same [`kaiser_best` filter](https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18) as 2.0.6. In our [Windows benchmark](tools/measure/RESAMPLING.md), converting 15 minutes of stereo audio from 48 to 44.1 kHz took 3.32 seconds, down from 24.48. Small rounding differences are possible. Matchering no longer requires `resampy`, `numba`, or `llvmlite`.
-- Matchering now requires `statsmodels>=0.13.3`.
+- Matchering now smooths EQ curves with NumPy and SciPy. On the default frequency grid, it reuses the LOWESS weights across mid and side and between tracks. Matchering no longer requires `statsmodels` or `pandas`.
 - Matchering now depends on `rich` for interactive CLI output.
-- `import matchering` is faster. Matchering loads `statsmodels` on first use.
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
 - `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.
@@ -50,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
 - Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet. Matchering also cleans up partial WAV files after a decoding error.
 - Each `Config` instance now gets its own default limiter settings.
+- `Config` now raises `ConfigError` immediately if `lowess_frac` exceeds 1.
 - Matchering rounds preview lengths, analysis steps, and fade durations to whole samples. Fractional values no longer cause a `TypeError`.
 - On Windows, Matchering now handles non-ASCII file names passed as bytes.
 - If libsndfile can't decode audio from a file-like object, Matchering now raises `ModuleError` with code `4001` (target) or `4101` (reference) instead of `TypeError`.
