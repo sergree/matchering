@@ -38,7 +38,6 @@ REFERENCE_FREQUENCY = 20000.0
 BLOCK_SECONDS = 60
 # Half the length of the polyphase filter that resample_poly builds, with a margin
 MARGIN = 10 * OVERSAMPLING
-_filters: dict[int, tuple[list[float], list[float], list[float], list[float]]] = {}
 
 
 def __roots(polynomial: list[float]) -> tuple[complex, complex]:
@@ -68,13 +67,11 @@ def __response(numerator: list[float], denominator: list[float], rate: int, freq
 
 def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float], list[float]]:
     """The shelf and the high pass of the K-weighting filter, each as (b, a)."""
-    if sample_rate in _filters:
-        return _filters[sample_rate]
-    if sample_rate == REFERENCE_RATE:
-        _filters[sample_rate] = (*SHELF_48K, *HIGH_PASS_48K)
-        return _filters[sample_rate]
-
     shelf_b, shelf_a = SHELF_48K
+    high_pass_b, high_pass_a = HIGH_PASS_48K
+    if sample_rate == REFERENCE_RATE:
+        return shelf_b.copy(), shelf_a.copy(), high_pass_b.copy(), high_pass_a.copy()
+
     # Preserve the frequency response of the 48 kHz filter
     zeros = __move(__roots([1.0, shelf_b[1] / shelf_b[0], shelf_b[2] / shelf_b[0]]), REFERENCE_RATE, sample_rate)
     poles = __move(__roots(shelf_a), REFERENCE_RATE, sample_rate)
@@ -84,7 +81,6 @@ def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float]
     gain = sum(shelf_a) / sum(shelf_b)
     shelf_b = [value * gain for value in shelf_b]
 
-    high_pass_b, high_pass_a = HIGH_PASS_48K
     zeros = __move(__roots([1.0, -2.0, 1.0]), REFERENCE_RATE, sample_rate)
     poles = __move(__roots(high_pass_a), REFERENCE_RATE, sample_rate)
     high_pass_b = __polynomial(zeros)
@@ -95,8 +91,7 @@ def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float]
     )
     high_pass_b = [float((value * gain).real) for value in high_pass_b]
 
-    _filters[sample_rate] = (shelf_b, shelf_a, high_pass_b, high_pass_a)
-    return _filters[sample_rate]
+    return shelf_b, shelf_a, high_pass_b, high_pass_a
 
 
 def integrated_lufs(array: np.ndarray, sample_rate: int) -> float | None:

@@ -268,13 +268,12 @@ def check_side(
     checks = meta.get("checks")
     if not isinstance(checks, dict) or not checks:
         report.fail(f"{side}: no checks were recorded")
-    for check, value in checks.items() if isinstance(checks, dict) else ():
+        checks = {}
+    for check, value in checks.items():
         if value is not True:
             report.fail(f"{side}: check {check} is {value!r}")
-    if case is not None and set(checks if isinstance(checks, dict) else ()) != case.expected_checks():
-        report.fail(
-            f"{side}: the checks are {sorted(checks or [])}, the case asks for {sorted(case.expected_checks())}"
-        )
+    if case is not None and set(checks) != case.expected_checks():
+        report.fail(f"{side}: the checks are {sorted(checks)}, the case asks for {sorted(case.expected_checks())}")
     # Three sources must agree on the intermediates: the log, meta.json and the files themselves
     lowess = sum(FIR_LINE in line for line in lines)
     resampled = sum(RESAMPLING_LINE in line for line in lines)
@@ -315,9 +314,6 @@ def compare_case(
                     name_of_file, old / name_of_file, new / name_of_file, tolerance, report
                 ),
             )
-    samplerate = ((metas[0] or metas[1] or {}).get("files") or {}).get("pcm16.wav", {}).get(
-        "samplerate"
-    ) or OUTPUT_SAMPLERATE
     # The two sides are compared with each other as well: a change that is consistent on one
     # side only, log and counters included, must not pass, whatever the mode
     arrays_old = {entry.name for entry in old.glob("*.npy")} if old.is_dir() else set()
@@ -328,7 +324,9 @@ def compare_case(
         report.fail(f"{missing}: missing in the base")
     for name in sorted(arrays_old & arrays_new):
         guarded(
-            report, name, lambda name=name: check_array(name, old / name, new / name, samplerate, tolerance, report)
+            report,
+            name,
+            lambda name=name: check_array(name, old / name, new / name, OUTPUT_SAMPLERATE, tolerance, report),
         )
     log_old, log_new = logs
     if log_old is not None and log_new is not None:

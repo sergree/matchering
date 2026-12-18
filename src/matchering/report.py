@@ -25,11 +25,8 @@ from typing import Any
 import numpy as np
 
 from .loudness import integrated_lufs, true_peak_db
-from .results import Result
+from .results import LIMITED, NORMALIZED, Result
 from .stages import _Details
-
-# Different bit depths of the same master share one loudness measurement
-LIMITED, PLAIN, NORMALIZED = "limited", "plain", "normalized"
 
 
 def db(value: float) -> float:
@@ -146,7 +143,7 @@ def build_report(
     frequencies = np.fft.rfftfreq(fft_size, 1 / internal_sample_rate)
     if details.fir_mid is None or details.fir_side is None:
         flat = np.zeros_like(frequencies)
-        eq = EqReport(frequencies, flat, flat, bypassed=True)
+        eq = EqReport(frequencies, flat, flat.copy(), bypassed=True)
     else:
         eq = EqReport(frequencies, response_db(details.fir_mid), response_db(details.fir_side))
 
@@ -159,16 +156,13 @@ def build_report(
     reports = []
     for result in results:
         gain = levels.match_db + sum(corrections)
-        if result.use_limiter:
-            variant = LIMITED
+        variant = result._variant
+        if variant == LIMITED:
             gain += levels.reference_db
-        elif result.normalize:
-            variant = NORMALIZED
+        elif variant == NORMALIZED:
             assert details.normalization is not None
             # The divisor of normalize() is not the gain it applies
             gain -= db(details.normalization)
-        else:
-            variant = PLAIN
         reports.append(
             ResultReport(
                 result.file,

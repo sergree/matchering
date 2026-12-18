@@ -87,9 +87,7 @@ def get_fir(
     np.maximum(config.min_value, target_average_fft, out=target_average_fft)
     matching_fft = reference_average_fft / target_average_fft
     if config.eq_strength != 1.0:
-        # In decibels a weaker curve lies between 0 dB and the full one
-        # Fade the target's side signal out gradually for mono references.
-        # Raising zero to any positive power would collapse stereo immediately.
+        # For a mono reference, zero raised to any positive power would collapse stereo immediately
         if not reference_average_fft.any():
             matching_fft.fill(1.0 - config.eq_strength)
         else:

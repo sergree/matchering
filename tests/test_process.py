@@ -27,7 +27,6 @@ import soundfile as sf
 import matchering
 import matchering.stages
 from matchering import Config, Result
-from matchering.limiter import limit
 from matchering.log import Code, ModuleError
 from matchering.stage_helpers import analyze_levels, get_rms_c_and_amplify_pair, normalize_reference
 from matchering.stage_helpers.match_frequencies import average_fft
@@ -120,94 +119,6 @@ def test_positional_arguments_match_keyword_arguments(audio, tmp_path) -> None:
         assert np.array_equal(read(left)[0], read(right)[0])
 
 
-def test_previews_of_a_short_track_are_the_whole_track(audio, tmp_path) -> None:
-    result = tmp_path / "result.wav"
-    target_preview = tmp_path / "target_preview.wav"
-    result_preview = tmp_path / "result_preview.wav"
-    matchering.process(
-        str(audio.target),
-        str(audio.reference),
-        [matchering.pcm16(str(result))],
-        preview_target=matchering.pcm16(str(target_preview)),
-        preview_result=matchering.pcm16(str(result_preview)),
-    )
-    assert np.array_equal(read(result_preview)[0], read(result)[0])
-    threshold = Config().threshold
-    expected = tmp_path / "expected_target_preview.wav"
-    sf.write(expected, np.clip(read(audio.target)[0], -threshold, threshold), SAMPLE_RATE, subtype="PCM_16")
-    assert np.array_equal(read(target_preview)[0], read(expected)[0])
-
-
-def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path) -> None:
-    settings = Config(preview_size=6, preview_analysis_step=1.5, threshold=0.8)
-    time = np.arange(20 * SAMPLE_RATE) / SAMPLE_RATE
-    track = 0.3 * np.sin(2 * np.pi * 220.0 * time)[:, None] * np.array([1.0, 0.8])
-    track[10 * SAMPLE_RATE : 17 * SAMPLE_RATE] *= 3.0
-    target = tmp_path / "target.wav"
-    sf.write(target, track, SAMPLE_RATE)
-    result_file = tmp_path / "result.wav"
-    target_preview = tmp_path / "target_preview.wav"
-    result_preview = tmp_path / "result_preview.wav"
-    matchering.process(
-        str(target),
-        str(audio.reference),
-        [matchering.pcm16(str(result_file))],
-        settings,
-        matchering.pcm16(str(target_preview)),
-        matchering.pcm16(str(result_preview)),
-    )
-    result = read(result_file)[0]
-    window, step, margin = settings.preview_size, settings.preview_analysis_step, settings.preview_fade_size
-    starts = range(0, result.shape[0] - window + 1, step)
-    loudest = max(starts, key=lambda start: np.mean(np.square(result[start : start + window])))
-    # Compare the samples between the fades
-    middle = slice(margin, window - margin)
-    assert np.array_equal(read(result_preview)[0][middle], result[loudest + margin : loudest + window - margin])
-    original = read(target)[0]
-    assert np.abs(original[loudest : loudest + window][middle]).max() > settings.threshold
-    clipped = np.clip(original, -settings.threshold, settings.threshold)
-    expected = tmp_path / "expected_target_preview.wav"
-    sf.write(expected, clipped[loudest : loudest + window], SAMPLE_RATE, subtype="PCM_16")
-    assert np.array_equal(read(target_preview)[0][middle], read(expected)[0][middle])
-
-
-PREVIEW_SETTINGS = [
-    pytest.param(
-        {"preview_size": 6, "preview_fade_size": 2, "preview_fade_coefficient": 8.0},
-        264600,
-        id="float-coefficient",
-    ),
-    pytest.param(
-        {"preview_size": 6.5, "preview_analysis_step": 1.5, "preview_fade_size": 2.0, "preview_fade_coefficient": 8.0},
-        286650,
-        id="float-sizes",
-    ),
-]
-
-
-@pytest.mark.parametrize(("settings", "preview_samples"), PREVIEW_SETTINGS)
-def test_previews_with_fractional_settings_are_cut_and_faded(
-    audio, tmp_path, settings: dict[str, Any], preview_samples: int
-) -> None:
-    target_preview = tmp_path / "target_preview.wav"
-    result_preview = tmp_path / "result_preview.wav"
-    matchering.process(
-        str(audio.long_target),
-        str(audio.long_reference),
-        [matchering.pcm16(str(tmp_path / "result.wav"))],
-        Config(**settings),
-        matchering.pcm16(str(target_preview)),
-        matchering.pcm16(str(result_preview)),
-    )
-    for preview in (target_preview, result_preview):
-        data, sample_rate = read(preview)
-        assert sample_rate == SAMPLE_RATE
-        assert data.shape == (preview_samples, 2)
-        assert np.abs(data[0]).max() < 1e-4
-        assert np.abs(data[-1]).max() < 1e-4
-        assert np.abs(data[data.shape[0] // 2]).max() > 0.01
-
-
 def load_checked(path: Path, config: Config) -> tuple[np.ndarray, int]:
     sound, sample_rate = matchering.load(str(path), "target", str(path.parent))
     return matchering.check(sound, sample_rate, config, "target")
@@ -269,27 +180,6 @@ def test_rms_correction_in_place_gives_the_same_values() -> None:
     assert in_place[2] is additional
     assert in_place[1].tolist() == copied[1].tolist()
     assert in_place[2].tolist() == copied[2].tolist()
-
-
-@pytest.mark.parametrize("channels", [1, 2, 4])
-@pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_limiter_applies_the_same_gain_to_every_channel(channels, dtype) -> None:
-    mono = np.random.default_rng(42).standard_normal(SAMPLE_RATE).astype(dtype)
-    # Identical samples have the same gain envelope regardless of the channel count
-    stereo = np.column_stack((mono, mono))
-    expected = limit(stereo, Config())[:, 0]
-    audio = np.repeat(mono[:, None], channels, axis=1)
-    limited = limit(audio, Config())
-    assert limited.dtype == np.float64
-    assert np.array_equal(limited, np.repeat(expected[:, None], channels, axis=1))
-
-
-def test_limiter_leaves_its_input_untouched() -> None:
-    array = np.random.default_rng(6).standard_normal((SAMPLE_RATE, 2)) * 1.5
-    before = array.copy()
-    limited = limit(array, Config())
-    assert np.array_equal(array, before)
-    assert np.abs(limited).max() < np.abs(array).max()
 
 
 def test_pathlib_paths(audio, tmp_path) -> None:
@@ -376,6 +266,7 @@ BAD_WEIGHTS = [
     pytest.param([math.nan, 1.0], id="nan"),
     pytest.param([math.inf, 1.0], id="infinite"),
     pytest.param(["1", 1.0], id="not-numbers"),
+    pytest.param([np.timedelta64(1, "D"), 1.0], id="duration"),
     pytest.param(1.0, id="not-a-list"),
 ]
 

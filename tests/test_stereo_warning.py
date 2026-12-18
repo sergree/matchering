@@ -1,6 +1,19 @@
 """
 Matchering - Audio Matching and Mastering Python Library
 Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 from types import SimpleNamespace
@@ -58,14 +71,14 @@ def signals(tmp_path) -> Any:
     )
 
 
-def warnings_of(signals, log, target: str, reference: str, config: Config | None = None, results: int = 1) -> list[str]:
+def warnings_of(
+    signals, log, target: str, reference: str, config: Config | None = None, both_depths: bool = False
+) -> list[str]:
     log.warning.clear()
-    matchering.process(
-        target,
-        reference,
-        [matchering.pcm16(str(signals.folder / f"unused-{number}.wav")) for number in range(results)],
-        config,
-    )
+    outputs = [matchering.pcm16(signals.folder / "16.wav")]
+    if both_depths:
+        outputs.append(matchering.pcm24(signals.folder / "24.wav"))
+    matchering.process(target, reference, outputs, config)
     return [line for line in log.warning if line.startswith(f"{Code.WARNING_STEREO_WIDENING.value}:")]
 
 
@@ -80,7 +93,7 @@ def test_a_nearly_mono_target_widened_by_the_eq_warns_once(log, signals, ratio_d
 
 
 def test_the_warning_comes_once_for_a_track_even_with_two_bit_depths(log, signals) -> None:
-    assert warnings_of(signals, log, signals.target(-80.0), signals.wide, results=2) == [TEXT]
+    assert warnings_of(signals, log, signals.target(-80.0), signals.wide, both_depths=True) == [TEXT]
 
 
 @pytest.mark.parametrize("ratio_db", [0.0, -40.0, -59.0])

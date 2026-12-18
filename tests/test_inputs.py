@@ -55,8 +55,7 @@ def process_to(target: FileInput, reference: FileInput | list[FileInput], result
     return data
 
 
-FILE_INPUTS = [
-    pytest.param("string", "target", id="string"),
+ALTERNATIVE_INPUTS = [
     pytest.param("path", "target", id="path"),
     pytest.param("bytes", "target", id="bytes"),
     pytest.param("bytesio", "target", id="bytesio-wav"),
@@ -65,7 +64,7 @@ FILE_INPUTS = [
 ]
 
 
-@pytest.mark.parametrize(("kind", "source"), FILE_INPUTS)
+@pytest.mark.parametrize(("kind", "source"), ALTERNATIVE_INPUTS)
 def test_target_inputs(audio, tmp_path, kind: str, source: str) -> None:
     path: Path = getattr(audio, source)
     actual = process_to(audio_input(kind, path), str(audio.reference), tmp_path / "actual.wav")
@@ -73,7 +72,7 @@ def test_target_inputs(audio, tmp_path, kind: str, source: str) -> None:
     assert np.array_equal(actual, expected)
 
 
-@pytest.mark.parametrize(("kind", "source"), FILE_INPUTS)
+@pytest.mark.parametrize(("kind", "source"), [pytest.param("string", "target", id="string"), *ALTERNATIVE_INPUTS])
 def test_load_accepts_every_input_kind(audio, tmp_path, kind: str, source: str) -> None:
     path: Path = getattr(audio, source)
     sound, sample_rate = matchering.load(audio_input(kind, path), "target", str(tmp_path))

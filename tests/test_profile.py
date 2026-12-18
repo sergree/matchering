@@ -1,6 +1,19 @@
 """
 Matchering - Audio Matching and Mastering Python Library
 Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import dataclasses
@@ -248,6 +261,7 @@ DAMAGE = [
     "weights-zero-sum",
     "weights-negative",
     "weights-are-a-number",
+    "weights-boolean",
 ]
 DAMAGED_TEXT = {"not-json": b"this is not json", "empty": b"", "array-instead-of-object": b"[]"}
 
@@ -291,6 +305,8 @@ def damaged(data: dict[str, Any], how: str) -> bytes:
             data["reference_weights_frequencies"] = [0.0]
         case "weights-negative":
             data["reference_weights_levels"] = [-1.0]
+        case "weights-boolean":
+            data["reference_weights_levels"] = [True]
         case "weights-are-a-number":
             data["reference_weights_frequencies"] = 1.0
         case _:
@@ -298,12 +314,17 @@ def damaged(data: dict[str, Any], how: str) -> bytes:
     return json.dumps(data).encode("utf-8")
 
 
-@pytest.mark.parametrize("how", DAMAGE)
-def test_damaged_profile_file_is_reported(audio, tmp_path, how: str) -> None:
-    file = tmp_path / "reference.mgprofile"
+@pytest.fixture(scope="module")
+def profile_json(audio, tmp_path_factory: pytest.TempPathFactory) -> bytes:
+    file = tmp_path_factory.mktemp("profile") / "reference.mgprofile"
     matchering.analyze(audio.reference).save(file)
-    data = json.loads(file.read_text(encoding="utf-8"))
-    file.write_bytes(damaged(data, how))
+    return file.read_bytes()
+
+
+@pytest.mark.parametrize("how", DAMAGE)
+def test_damaged_profile_file_is_reported(profile_json: bytes, tmp_path, how: str) -> None:
+    file = tmp_path / "reference.mgprofile"
+    file.write_bytes(damaged(json.loads(profile_json), how))
 
     with pytest.raises(ModuleError) as caught:
         Profile.load(file)
@@ -379,6 +400,36 @@ def test_missing_reference_is_reported(audio, tmp_path) -> None:
     with pytest.raises(ModuleError) as caught:
         matchering.analyze(audio.reference, reference_weights_levels=[1.0, 2.0])
     assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_WEIGHTS.value}: ")
+
+
+def test_scalar_weights_survive_profile_round_trip(audio, tmp_path, studio) -> None:
+    references = [audio.reference, audio.other_reference]
+    path = tmp_path / "weights.mgprofile"
+    levels = [np.float32(1), np.float32(2)]
+    frequencies = [np.int64(2**53 + 1), True]
+    profile = matchering.analyze(references, reference_weights_levels=levels, reference_weights_frequencies=frequencies)
+    profile.save(path)
+    saved = Profile.load(path)
+    assert saved.reference_weights_levels == (1, 2)
+    assert saved.reference_weights_frequencies == (2**53 + 1, 1)
+    studio.master(
+        audio.target,
+        references,
+        "direct.wav",
+        reference_weights_levels=levels,
+        reference_weights_frequencies=frequencies,
+    )
+    studio.master(
+        audio.target,
+        references,
+        "python.wav",
+        reference_weights_levels=[1.0, 2.0],
+        reference_weights_frequencies=[2**53 + 1, 1],
+    )
+    studio.master(audio.target, profile, "object.wav")
+    studio.master(audio.target, path, "disk.wav")
+    for result in ("python.wav", "object.wav", "disk.wav"):
+        studio.assert_same("direct.wav", result)
 
 
 def test_analyze_logs_the_start_and_the_end(audio, log) -> None:

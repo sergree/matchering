@@ -2,7 +2,7 @@
 #   synthetic/  is written by synthetic.py
 #   cc0/        is downloaded from cc_tracks.toml, only with --cc0
 # Optional keys:
-#   limiter_used = true    the case is pointless unless the limiter really worked
+#   limiter_used = true    require limiting (false requires bypass, omit to allow either)
 #   log_contains = [".."]  every line must appear in the run log
 #   force_ffmpeg = true    read mp3 through ffmpeg even when libsndfile can read it
 #   slow = true            left out by --quick: for the full run before a hand-over

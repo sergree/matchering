@@ -1,6 +1,19 @@
 """
 Matchering - Audio Matching and Mastering Python Library
 Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import math
@@ -12,7 +25,15 @@ import pytest
 from scipy import signal
 
 import matchering.loudness as loudness
-from matchering.loudness import HIGH_PASS_48K, SHELF_48K, integrated_lufs, k_weighting, true_peak_db
+from matchering.loudness import integrated_lufs, k_weighting, true_peak_db
+
+# ITU-R BS.1770-5, Annex 1, Tables 1 and 2
+PUBLISHED_FILTER = (
+    [1.53512485958697, -2.69169618940638, 1.19839281085285],
+    [1.0, -1.69065929318241, 0.73248077421585],
+    [1.0, -2.0, 1.0],
+    [1.0, -1.99004745483398, 0.99007225036621],
+)
 
 # EBU Tech 3341, Table 1, cases 15-19: a stereo sine at fs/ratio with its phase in degrees
 EBU_TONES = [
@@ -73,30 +94,36 @@ def programme() -> dict[str, np.ndarray]:
     }
 
 
-def without_filters(rate: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    unity = ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
-    monkeypatch.setitem(loudness._filters, rate, (*unity, *unity))
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_editing_filter_coefficients_does_not_change_later_measurements(rate: int) -> None:
+    tone = sine(997, 0.1, 1, rate)
+    expected = integrated_lufs(tone, rate)
+    shelf_b, _, _, _ = k_weighting(rate)
+    original = shelf_b[0]
+    try:
+        shelf_b[0] = 0.0
+        assert integrated_lufs(tone, rate) == expected
+    finally:
+        shelf_b[0] = original
 
 
 def test_the_filter_at_48_khz_is_the_published_one() -> None:
-    assert k_weighting(48000) == (*SHELF_48K, *HIGH_PASS_48K)
-    assert k_weighting(48000) is k_weighting(48000)
+    assert k_weighting(48000) == PUBLISHED_FILTER
 
 
 @pytest.mark.parametrize("rate", [44100, 32000, 96000])
 def test_other_sample_rates_keep_the_response_of_the_published_filter(rate: int) -> None:
     frequencies = np.logspace(1, math.log10(min(20000, 0.49 * rate)), 2000)
     ours = response(k_weighting(rate), rate, frequencies)
-    published = response((*SHELF_48K, *HIGH_PASS_48K), 48000, frequencies)
-    # The recommendation asks for the same response, a few hundredths of a decibel are nothing
+    published = response(PUBLISHED_FILTER, 48000, frequencies)
     assert np.abs(20 * np.log10(ours / published)).max() < 0.05
     shelf_b, shelf_a, _, _ = k_weighting(rate)
     assert sum(shelf_b) == pytest.approx(sum(shelf_a), rel=1e-12)
 
 
 def test_the_shelf_leaves_direct_current_untouched() -> None:
-    # The published shelf, its numbers end in the same sum on both sides
-    assert sum(SHELF_48K[0]) == pytest.approx(sum(SHELF_48K[1]), abs=1e-15)
+    shelf_b, shelf_a, _, _ = k_weighting(48000)
+    assert sum(shelf_b) == pytest.approx(sum(shelf_a), abs=1e-15)
 
 
 @pytest.mark.parametrize("rate", [44100, 48000])
@@ -111,7 +138,8 @@ def test_a_sine_on_one_channel_reads_its_own_rms_level(rate: int) -> None:
 @pytest.mark.parametrize("rate", [44100, 48000])
 def test_gating_is_the_one_of_pyloudnorm(programme, monkeypatch: pytest.MonkeyPatch, name: str, rate: int) -> None:
     array = programme[name] if rate == 44100 else signal.resample_poly(programme[name], rate, 44100, axis=0)
-    without_filters(rate, monkeypatch)
+    unity = ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
+    monkeypatch.setattr(loudness, "k_weighting", lambda _: (*unity, *unity))
     theirs = pyln.Meter(rate, filter_class="custom").integrated_loudness(array)
     # With the filter off only the blocks and the two gates are left
     assert integrated_lufs(array, rate) == pytest.approx(theirs, abs=1e-6)

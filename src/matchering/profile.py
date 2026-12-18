@@ -20,7 +20,7 @@ import json
 import math
 import os
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, Self, TypeGuard
 
 import numpy as np
 
@@ -46,13 +46,13 @@ FIELDS = frozenset(
 ANALYSIS_FIELDS = frozenset({"final_amplitude_coefficient", "match_rms", "mid_average_fft", "side_average_fft"})
 
 
-def _is_number(value: object) -> bool:
+def _is_number(value: object) -> TypeGuard[float]:
     # bool is a subclass of int
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _is_non_negative(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+    return _is_number(value) and math.isfinite(value) and value >= 0
 
 
 def _check_values(
@@ -104,7 +104,7 @@ def _snapshot(analysis: ReferenceAnalysis) -> ReferenceAnalysis:
     mid = analysis.mid_average_fft.copy()
     side = analysis.side_average_fft.copy()
     mid.flags.writeable = side.flags.writeable = False
-    # Match the audio path. Python's sum() can round native floats differently from NumPy scalars.
+    # Python's sum() can round native floats differently from NumPy scalars
     return ReferenceAnalysis(analysis.final_amplitude_coefficient, np.float64(analysis.match_rms), mid, side)
 
 

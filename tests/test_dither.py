@@ -86,12 +86,14 @@ def test_dithered_output_is_rounding_plus_tpdf_noise(audio, studio, subtype: str
     matchering.process(
         str(audio.target),
         str(audio.reference),
-        [Result(str(plain), subtype), Result(str(dithered), subtype, dither=True)],
+        [Result(str(plain), subtype, dither=False), Result(str(dithered), subtype, dither=True)],
     )
     master = studio.of(f"plain.{extension}")
-    assert np.array_equal(integers(dithered, subtype), one_shot(master, subtype))
-    # The quantization error should have zero mean and an RMS of 0.5 LSB
-    error = integers(dithered, subtype) / unit(subtype) - master * steps(subtype)
+    samples = integers(dithered, subtype)
+    assert not np.array_equal(integers(plain, subtype), samples)
+    assert np.array_equal(samples, one_shot(master, subtype))
+
+    error = samples / unit(subtype) - master * steps(subtype)
     assert np.sqrt(np.mean(error**2)) == pytest.approx(0.5, abs=0.01)
     assert abs(error.mean()) < 0.01
 
@@ -108,15 +110,6 @@ def test_dither_does_not_depend_on_the_block_size(audio, monkeypatch, tmp_path, 
     again = tmp_path / "again.wav"
     matchering.process(str(audio.target), str(audio.reference), [pcm16(str(again), dither=True)])
     assert small.read_bytes() == big.read_bytes() == again.read_bytes()
-
-
-@pytest.mark.parametrize(("subtype", "extension"), OUTPUTS)
-def test_dither_changes_integer_samples(audio, tmp_path, subtype: str, extension: str) -> None:
-    plain, dithered = tmp_path / f"plain.{extension}", tmp_path / f"dithered.{extension}"
-    for path, dither in ((plain, False), (dithered, True)):
-        matchering.process(str(audio.target), str(audio.reference), [Result(str(path), subtype, dither=dither)])
-
-    assert not np.array_equal(integers(plain, subtype), integers(dithered, subtype))
 
 
 @pytest.mark.parametrize(("subtype", "extension"), OUTPUTS)

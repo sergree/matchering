@@ -1,6 +1,19 @@
 """
 Matchering - Audio Matching and Mastering Python Library
 Copyright (C) 2016-2027 Sergree
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import dataclasses
@@ -38,7 +51,6 @@ def results(studio, *specs: tuple[str, str, tuple[bool, bool]]) -> list[Result]:
 
 
 def run(audio, studio, *specs: tuple[str, str, tuple[bool, bool]], **kwargs: Any) -> Report:
-    # reference=target of the fixture unless another pair is given
     target, reference = kwargs.pop("pair", (audio.target, audio.reference))
     return matchering.process(
         str(target), str(reference), results(studio, *specs), kwargs.pop("config", None), **kwargs
@@ -209,6 +221,7 @@ def test_a_bypassed_eq_is_flat_and_marked(audio, studio, monkeypatch: pytest.Mon
     assert report.eq.bypassed
     assert not report.eq.mid_db.any()
     assert not report.eq.side_db.any()
+    assert not np.shares_memory(report.eq.mid_db, report.eq.side_db)
 
 
 def test_a_muted_side_is_null_in_json(audio, studio) -> None:

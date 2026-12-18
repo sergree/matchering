@@ -27,6 +27,7 @@ import soundfile as sf
 
 import matchering
 from matchering import cli
+from matchering._cli import FFMPEG_HINT, references
 from matchering.log import Code, ModuleError
 
 SAMPLE_RATE = 44100
@@ -129,11 +130,11 @@ def test_auto_reads_the_rate_of_a_file_only_ffmpeg_decodes(audio, tmp_path: Path
     assert cli.main([str(target), str(audio.reference), str(result), "--sample-rate", "auto", "-q"]) == 0
     assert sf.info(result).samplerate == 48000
     # If both decoders fail, the sample rate is unknown
-    assert cli.probe_sample_rate(audio.broken) is None
+    assert references.probe_sample_rate(audio.broken) is None
 
 
 def test_auto_does_not_suggest_installing_a_working_decoder(audio, tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(cli, "probe_sample_rate", lambda path: None)
+    monkeypatch.setattr(references, "probe_sample_rate", lambda path: None)
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/ffmpeg")
     stream = io.StringIO()
     result = tmp_path / "master.wav"
@@ -174,19 +175,36 @@ def test_probe_and_loader_select_the_same_audio_stream(audio, tmp_path: Path) ->
         ],
         check=True,
     )
-    assert cli.probe_sample_rate(both) == matchering.load(str(both), "target", str(tmp_path))[1]
+    assert references.probe_sample_rate(both) == matchering.load(str(both), "target", str(tmp_path))[1]
 
 
 def test_auto_explains_when_ffmpeg_is_missing(audio, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
     assert shutil.which("ffmpeg") is None
-    assert cli.probe_sample_rate(audio.target) == 44100
-    assert cli.probe_sample_rate(audio.broken) is None
+    assert references.probe_sample_rate(audio.target) == 44100
+    assert references.probe_sample_rate(audio.broken) is None
     target = tmp_path / "broken.m4a"
     target.write_bytes(b"not audio")
     result = tmp_path / "master.wav"
     stream = io.StringIO()
     code = cli.main([str(target), str(audio.reference), str(result), "--sample-rate", "auto", "-q"], stream=stream)
     assert code == 2
-    assert stream.getvalue() == f"error: could not read the sample rate of {target}. {cli.FFMPEG_HINT}\n"
+    assert stream.getvalue() == f"error: could not read the sample rate of {target}. {FFMPEG_HINT}\n"
     assert not result.exists()
+
+
+@pytest.mark.parametrize("exit_code", [1, 0], ids=["decode-failed", "unreadable-wav"])
+def test_failed_decode_only_removes_its_own_file(audio, tmp_path: Path, monkeypatch, exit_code: int) -> None:
+    other = tmp_path / "temp_other.wav"
+    other.write_bytes(b"keep")
+
+    def decode(command, **kwargs):
+        Path(command[-1]).write_bytes(b"partial")
+        if exit_code:
+            raise subprocess.CalledProcessError(exit_code, command)
+
+    monkeypatch.setattr(subprocess, "check_call", decode)
+    with pytest.raises(ModuleError if exit_code else RuntimeError):
+        matchering.load(audio.broken, "target", str(tmp_path))
+    assert list(tmp_path.iterdir()) == [other]
+    assert other.read_bytes() == b"keep"
