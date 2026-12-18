@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 
+from ._resample import resample
 from .defaults import Config
 from .dsp import count_max_peaks, is_mono, is_stereo, mono_to_stereo, size
 from .log import Code, ModuleError, debug, info, warning
@@ -34,10 +35,7 @@ def __check_sample_rate(
 ) -> tuple[np.ndarray, int]:
     if sample_rate != required_sample_rate:
         debug(f"Resampling {name} audio from {sample_rate} Hz to {required_sample_rate} Hz...")
-        # resampy is needed only when the sample rates differ
-        from resampy import resample
-
-        array = resample(array, sample_rate, required_sample_rate, axis=0)
+        array = resample(array, sample_rate, required_sample_rate)
         log_handler(log_code)
     return array, required_sample_rate
 

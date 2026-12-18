@@ -46,11 +46,11 @@ from common import (
     PREVIEWS,
     RESAMPLING_LINE,
     RMS_DIFF_MAX_DB,
-    TOLERANCE_HELP,
     TRIM_SECONDS,
     TRUE_PEAK_MAX_RISE_DB,
     WHOLE_FILE_BELOW_SECONDS,
     Case,
+    add_tolerance_options,
     arrays_expected,
     hide_output_paths,
     keep_text,
@@ -352,6 +352,8 @@ def compare(
     tolerance: bool = False,
     redact: Callable[[str], str] = keep_text,
     plan: dict[str, Case] | None = None,
+    *,
+    resample_tolerance: bool = False,
 ) -> tuple[dict[str, Report], Report]:
     """Compare every case that ran on both sides; return a report per case and one for everything else.
     With a plan, every planned case must have run on both sides and nothing else may have run."""
@@ -372,8 +374,10 @@ def compare(
     reports: dict[str, Report] = {}
     for name in sorted(ran):
         reports[name] = Report()
+        # check_side verifies the base's captures against both the log and the call count
+        allow = tolerance or (resample_tolerance and (old_cases[name] / "resample_01.npy").is_file())
         compare_case(
-            name, old_cases[name], new_cases[name], tolerance, redact, reports[name], plan.get(name) if plan else None
+            name, old_cases[name], new_cases[name], allow, redact, reports[name], plan.get(name) if plan else None
         )
     if not reports:
         overall.fail("no cases to compare: zero against zero is a failure, not a pass")
@@ -400,13 +404,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Compare two runs of the regression stand.")
     parser.add_argument("base", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument(
-        "--tolerance",
-        action="store_true",
-        help=TOLERANCE_HELP,
-    )
+    add_tolerance_options(parser)
     args = parser.parse_args()
-    reports, overall = compare(args.base, args.candidate, args.tolerance)
+    reports, overall = compare(args.base, args.candidate, args.tolerance, resample_tolerance=args.resample_tolerance)
     return 0 if show(reports, overall) else 1
 
 

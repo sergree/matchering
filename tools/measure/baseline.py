@@ -53,7 +53,7 @@ STAGES = {
     "2010": "completed",
 }
 COLUMNS = ("2003", "2004", "2005", "2006", "2007", "2008", "2009")
-PACKAGES = ("numpy", "scipy", "soundfile", "resampy", "statsmodels", "psutil")
+PACKAGES = ("numpy", "scipy", "soundfile", "statsmodels", "psutil")
 LONG_CASE = "long_15min"
 FIVE_MINUTES = "long_5min"
 
