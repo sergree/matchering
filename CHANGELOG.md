@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
 - Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet. Matchering also cleans up partial WAV files after a decoding error.
 - Each `Config` instance now gets its own default limiter settings.
+- `Config` now raises `ConfigError` immediately if `lowess_frac` exceeds 1.
 - Matchering rounds preview lengths, analysis steps, and fade durations to whole samples. Fractional values no longer cause a `TypeError`.
 - On Windows, Matchering now handles non-ASCII file names passed as bytes.
 - If libsndfile can't decode audio from a file-like object, Matchering now raises `ModuleError` with code `4001` (target) or `4101` (reference) instead of `TypeError`.
