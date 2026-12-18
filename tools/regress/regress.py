@@ -17,7 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 # The regression stand: the base matchering from PyPI against the working tree,
-# in two environments with the same dependencies, on the same audio.
+# with pinned versions of shared dependencies, on the same audio.
 # Exit code 1 on any difference. Audio never enters git: synthetic files are
 # written by synthetic.py, CC0 is downloaded only on request, own tracks stay local.
 
@@ -39,9 +39,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from common import (
-    TOLERANCE_HELP,
     Case,
     StandError,
+    add_tolerance_options,
     audio_files,
     display_ids,
     keep_text,
@@ -64,7 +64,7 @@ HERE = Path(__file__).resolve().parent
 CONSTRAINTS = HERE / "constraints.txt"
 CASES = HERE / "cases.toml"
 CC_TRACKS = HERE / "cc_tracks.toml"
-DEPENDENCIES = ("numpy", "scipy", "soundfile", "resampy", "statsmodels")
+DEPENDENCIES = ("numpy", "scipy", "soundfile", "statsmodels")
 DEFAULT_BASE = "matchering==2.0.6"
 CC0_FOLDER = "cc0"
 CC_TRACK_KEYS = {"id", "title", "url", "license", "license_url", "sha256", "referer"}
@@ -294,11 +294,7 @@ def main() -> int:
     )
     parser.add_argument("--python", default="3.12", help="Python for both environments")
     parser.add_argument("--own", type=Path, help="a local folder with cases.toml and your own tracks; shown as own_NN")
-    parser.add_argument(
-        "--tolerance",
-        action="store_true",
-        help=TOLERANCE_HELP,
-    )
+    add_tolerance_options(parser)
     parser.add_argument("--cc0", action="store_true", help="add the CC0 tracks; this needs the network")
     parser.add_argument(
         "--require-cc0", action="store_true", help="also with --cc0: fail when the tracks cannot be used"
@@ -370,7 +366,14 @@ def main() -> int:
                     python, path, cases_file, audio_root, jobs, work / label / side, redact, own, work / "pycache"
                 )
                 clock.lap(f"{label}, {side}")
-            reports, overall = compare(work / label / "base", work / label / "candidate", args.tolerance, redact, plan)
+            reports, overall = compare(
+                work / label / "base",
+                work / label / "candidate",
+                args.tolerance,
+                redact,
+                plan,
+                resample_tolerance=args.resample_tolerance,
+            )
             problems += foreign_packages(work / label / "base", work / "venv-base", "base")
             problems += foreign_packages(work / label / "candidate", source, "candidate")
             for problem in problems:

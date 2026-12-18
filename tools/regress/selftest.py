@@ -142,11 +142,11 @@ def consistent_loss(_, new: Path) -> None:
     edit_meta(new / "meta.json", lowess_calls=1)
 
 
-def consistent_gain(_, new: Path) -> None:
-    """One resampler call more on the candidate, with a log line and the counter."""
-    np.save(new / "resample_01.npy", np.zeros((4800, 2)), allow_pickle=False)
-    rewrite_log(new, add_resampling=True)
-    edit_meta(new / "meta.json", resample_calls=1)
+def add_resampling(folder: Path) -> None:
+    """Record one resampler call in the captures, the log and the counter."""
+    np.save(folder / "resample_01.npy", np.zeros((4800, 2)), allow_pickle=False)
+    rewrite_log(folder, add_resampling=True)
+    edit_meta(folder / "meta.json", resample_calls=1)
 
 
 def rewrite_log(folder: Path, drop_fir: bool = False, add_resampling: bool = False) -> None:
@@ -158,7 +158,7 @@ def rewrite_log(folder: Path, drop_fir: bool = False, add_resampling: bool = Fal
             if drop_fir and seen == 2:
                 continue
         kept.append(line)
-        if add_resampling and "audio length" in line:
+        if add_resampling and "TARGET audio length" in line:
             kept.append("Resampling TARGET audio from 48000 Hz to 44100 Hz...")
     (folder / "run.log").write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")
 
@@ -391,7 +391,7 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
         ("one LOWESS call less on the candidate, consistent, strict mode", consistent_loss, False, False),
         (
             "one resampler call more on the candidate, consistent, tolerance mode",
-            consistent_gain,
+            lambda _, new: add_resampling(new),
             True,
             False,
         ),
@@ -413,6 +413,27 @@ def preview_rate_checks(work: Path, checker: Checker) -> None:
         named = [text for text in report.failures if "44100" in text and "48000" in text]
         name = "preview at another sample rate" + (", tolerance mode" if tolerance else "")
         checker.expect(name, bool(named), "accepted although the sample rates differ")
+
+
+def resample_tolerance_checks(work: Path, base: Path, candidate: Path, checker: Checker) -> None:
+    """The CI mode relaxes only cases where the base actually resampled audio."""
+    root = work / "resample_tolerance"
+    old = shutil.copytree(base, root / "base")
+    new = shutil.copytree(candidate, root / "candidate")
+    output = new / "short" / "float.wav"
+    rewrite(output, scale(1.000001))
+    reports, _ = compare(old, new, resample_tolerance=True)
+    checker.expect("native rate still requires a bitwise match", not reports["short"].ok)
+
+    for folder in (old, new):
+        add_resampling(folder / "short")
+    reports, _ = compare(old, new, resample_tolerance=True)
+    checker.expect("a rounding difference after resampling passes", reports["short"].ok, str(reports["short"].failures))
+    reports, _ = compare(old, new)
+    checker.expect("strict mode still checks resampled audio bit for bit", not reports["short"].ok)
+    rewrite(output, scale(1.1))
+    reports, _ = compare(old, new, resample_tolerance=True)
+    checker.expect("a gain change after resampling fails", not reports["short"].ok)
 
 
 def compare_checks(work: Path, base: Path, candidate: Path, checker: Checker) -> None:
@@ -818,6 +839,7 @@ def main() -> int:
             "; ".join(failure for report in reports.values() for failure in report.failures)[:160],
         )
         compare_checks(work, base, candidate, checker)
+        resample_tolerance_checks(work, base, candidate, checker)
         preview_rate_checks(work, checker)
         own_checks(work, checker)
         cc0_checks(work, checker)

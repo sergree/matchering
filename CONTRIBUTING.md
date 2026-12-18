@@ -37,17 +37,17 @@ uv run pytest
 If you change audio processing, compare your output with Matchering 2.0.6 using the [audio regression tests](tools/regress/README.md). You'll need FFmpeg. The first run may download Python packages.
 
 ```sh
-uv run python tools/regress/regress.py --quick
+uv run python tools/regress/regress.py --quick --resample-tolerance
 ```
 
-Use `--quick` while you work. Run the full suite without `--quick` before submitting your changes.
+Drop `--quick` to run the full suite before submitting your changes. Keep `--resample-tolerance` when comparing with 2.0.6. It applies the class B limits below only to cases where 2.0.6 resampled audio. All other cases must match bit for bit.
 
 The regression suite turns off dither to match 2.0.6. The [dither tests](tests/test_dither.py) cover the default 16-bit and 24-bit PCM exports separately.
 
 | Class | What changes | What we check in 2.x |
 |---|---|---|
-| A | No changes to the math (e.g. memory optimizations or packaging) | Audio samples must match 2.0.6 bit for bit. |
-| B | Different calculations, same intended sound (e.g. a new resampler) | Run with `--tolerance` and share the results. The maintainer must approve the change. |
+| A | No changes to the math (e.g. memory optimizations or packaging) | Audio samples must match the version before your change bit for bit. |
+| B | Different calculations, same intended sound (e.g. a new resampler) | Share the results for maintainer approval. Use `--tolerance` only if the change affects all cases. |
 | C | A deliberate change in sound (e.g. a new limiter) | Keep it off by default. Dither is the only exception. The maintainer makes the final call after a blind listening test. |
 
 For class B, all test cases must stay within these limits compared with 2.0.6.

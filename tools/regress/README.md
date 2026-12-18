@@ -1,17 +1,17 @@
 # Regression stand
 
-The regression suite runs the working tree and a released version of Matchering on the same audio in two environments with the same dependencies. It compares all outputs with dither disabled to match 2.0.6. The [dither tests](../../tests/test_dither.py) check the default PCM exports separately.
+The regression suite runs the working tree and a released version of Matchering on the same audio in separate environments. Both use the same versions of shared dependencies. Only the 2.0.6 environment needs `resampy`. The suite disables dither for comparison with 2.0.6. The [dither tests](../../tests/test_dither.py) check the default PCM exports separately.
 
 ## Run
 
 ```
-python tools/regress/regress.py
+python tools/regress/regress.py --resample-tolerance
 ```
 
-Needs `uv` on `PATH` (it builds the two environments), `ffmpeg` for the mp3 case, and numpy, soundfile and scipy in the Python that starts it. Without those packages:
+Keep `uv` and `ffmpeg` on `PATH`. If your Python environment lacks NumPy, SoundFile or SciPy, let `uv` supply them for this run.
 
 ```
-uv run --with numpy --with soundfile --with scipy python tools/regress/regress.py
+uv run --with numpy --with soundfile --with scipy python tools/regress/regress.py --resample-tolerance
 ```
 
 A run downloads no audio. `uv` itself may fetch packages on the first run and keeps them in its cache; with `--offline` nothing touches the network and `uv` only uses its cache. The first run also writes about 0.5 GB of synthetic audio into `.regress-audio/`.
@@ -24,13 +24,15 @@ All the cases of one side run in a single process, so the import of the library 
 
 ## What one case checks
 
-Every case asks for all result variants: 16-bit PCM, 24-bit PCM, float without limiter, float without limiter and normalized, a preview of the target and one of the result. Each result must have its expected format and at least one frame. Both runs must give:
+Matchering uses the same filter as 2.0.6, but the order of floating-point operations has changed. CI uses `--resample-tolerance` to allow small differences only when the base resampled audio. The suite checks this against the base run's intermediate files, log and call count. For these cases it compares the audio and EQ curves against the limits below and checks the coded messages in the log. The preview window must still match exactly.
 
-- the same samples bit for bit, in the same format, with no NaN or infinity anywhere;
-- byte-identical previews, cut from the same window;
-- the same EQ curves and resampler output, taken from two functions of the library itself, and the same count of them as the log reports;
-- the same log, except for timings and paths;
-- successful runs, with exactly the checks the case asks for, all `True`.
+Every case requests 16-bit and 24-bit PCM masters, two floating-point masters without limiting (one normalized), and previews of the target and the result. Each file must have the expected format and at least one frame. Strict mode also checks the following.
+
+- Samples match bit for bit, in the same format, with no NaN or infinity anywhere.
+- Previews come from the same window and match byte for byte.
+- EQ curves and resampler output match exactly. The number of captured arrays agrees with the log.
+- Logs match except for timings and paths.
+- Both runs succeed and pass every check specified for the case.
 
 Anything else fails: a planned case that did not run on both sides, a runner that crashed, a missing or extra file or case on either side, a run that imported another matchering. Zero files against zero files is a failure.
 
@@ -41,7 +43,8 @@ Anything else fails: a planned case that did not run on both sides, a runner tha
 | `--base matchering==2.0.6` | the release to compare with |
 | `--audio-dir <folder>` | where the synthetic and CC0 audio lives (default `.regress-audio/` in the repository) |
 | `--own <folder>` | your own tracks: audio and `cases.toml` in that folder, shown as `own_01`...; their path and names never reach the console, `run.log` or `meta.json` |
-| `--tolerance` | for changes with slightly different arithmetic: EQ curve moves at most 0.05 dB, difference below -70 dB, true peak rises at most 0.01 dBTP |
+| `--resample-tolerance` | Apply the limits below only if the base resampled audio. Without either tolerance flag, all cases are strict. |
+| `--tolerance` | Apply limits to every case. EQ may change by up to 0.05 dB and true peak may rise by up to 0.01 dB. The relative RMS difference must stay below -70 dB. |
 | `--cc0` | add the CC0 tracks into `<audio folder>/cc0/`; off by default, and the only thing in a run that downloads audio |
 | `--require-cc0` | with `--cc0`: fail when the tracks cannot be downloaded |
 | `--offline` | forbid the network: `uv` may only use its cache. Not together with `--cc0` |
@@ -64,7 +67,7 @@ Anything else fails: a planned case that did not run on both sides, a runner tha
 | `run_case.py` | the cases of one side in one process of its environment (`--cases`, `--audio`, `--jobs`, `--out`) |
 | `compare.py` | two run folders against each other; exit code 1 on anything wrong |
 | `synthetic.py`, `synthetic.toml` | the generator and the hashes of its files |
-| `cc_tracks.toml`, `constraints.txt` | CC0 tracks; the dependency versions of both environments |
+| `cc_tracks.toml`, `constraints.txt` | CC0 tracks; version constraints for both environments |
 | `true_peak.py` | true peak meter, 4x oversampling |
 | `common.py` | cases, expected files, thresholds |
 | `selftest.py` | the stand checks itself: every way to fool `compare.py` must fail |

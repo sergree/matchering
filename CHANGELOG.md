@@ -24,13 +24,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In `Report.to_dict()` and CLI reports, each result has a `dither` field that shows whether dither was applied. CLI reports also include the actual `sample_rate` and `fft_size` for each processed track.
 - You can import `ConfigError`, `LimiterConfig`, `ModuleError`, and `Code` directly from `matchering`. Existing import paths still work.
 - The package includes a `py.typed` marker so type checkers can use its annotations.
-- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare undithered samples with 2.0.6 bit for bit.
+- Automated tests, linting, formatting checks, and type checks in GitHub Actions. Audio regression tests compare undithered output with 2.0.6, bit for bit when no resampling is needed.
 
 ### Changed
 
-- Matchering now requires `resampy>=0.4.3` and `statsmodels>=0.13.3`.
+- Matchering now resamples audio in blocks using NumPy and the same [`kaiser_best` filter](https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18) as 2.0.6. In our [Windows benchmark](tools/measure/RESAMPLING.md), converting 15 minutes of stereo audio from 48 to 44.1 kHz took 3.32 seconds, down from 24.48. Small rounding differences are possible. Matchering no longer requires `resampy`, `numba`, or `llvmlite`.
+- Matchering now requires `statsmodels>=0.13.3`.
 - Matchering now depends on `rich` for interactive CLI output.
-- `import matchering` is faster. Matchering loads `statsmodels` and `resampy` on first use.
+- `import matchering` is faster. Matchering loads `statsmodels` on first use.
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
 - `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.

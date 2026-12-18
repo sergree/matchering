@@ -1,5 +1,4 @@
-# The same dependency versions in both environments of the regression stand:
-# the base (matchering from PyPI) and the candidate (the working tree).
+# Pin shared dependencies in both environments. Only the 2.0.6 base needs resampy.
 numpy==2.5.5
 scipy==1.18.1
 soundfile==0.14.0

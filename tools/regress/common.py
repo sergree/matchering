@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # Shared pieces of the regression stand: cases, expected files, thresholds
 
+import argparse
 import importlib
 import json
 import re
@@ -98,6 +99,16 @@ class Case:
             names.add("limiter_used")
         names.update(f"log_contains_{number}" for number in range(1, len(self.log_contains) + 1))
         return names
+
+
+def add_tolerance_options(parser: argparse.ArgumentParser) -> None:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tolerance", action="store_true", help=TOLERANCE_HELP)
+    mode.add_argument(
+        "--resample-tolerance",
+        action="store_true",
+        help="apply the same limits only to cases where the base resampled audio",
+    )
 
 
 def keep_text(text: str) -> str:
