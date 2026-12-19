@@ -53,6 +53,9 @@ BAD_CONFIG_SETTINGS = [
     ),
     pytest.param({"fft_size": 1}, '"fft_size" must be greater than 1', id="fft_size-one"),
     pytest.param({"fft_size": 3000}, '"fft_size" must be a power of two', id="fft_size-not-a-power-of-two"),
+    pytest.param({"fft_size": 4}, '"fft_size" must be at least 8 when EQ is enabled', id="eq-too-few-bins"),
+    pytest.param({"limiter": LimiterConfig(attack=0.01)}, '"attack" must span at least one sample', id="short-attack"),
+    pytest.param({"limiter": LimiterConfig(hold=0.01)}, '"hold" must span at least one sample', id="short-hold"),
     pytest.param(
         {"lin_log_oversampling": 0}, '"lin_log_oversampling" must be greater than 0', id="lin_log_oversampling-zero"
     ),
@@ -139,6 +142,7 @@ ACCEPTED_SETTINGS = [
     pytest.param({"internal_sample_rate": 48000}, id="internal_sample_rate-48000"),
     pytest.param({"max_length": 1.0, "max_piece_size": 0.5}, id="short-limits"),
     pytest.param({"fft_size": 8192}, id="fft_size-8192"),
+    pytest.param({"fft_size": 4, "eq_strength": 0}, id="small-fft-without-eq"),
     pytest.param({"rms_correction_steps": 0}, id="rms_correction_steps-0"),
     pytest.param({"clipping_samples_threshold": 0, "limited_samples_threshold": 1}, id="thresholds-minimum"),
     pytest.param({"allow_equality": True}, id="allow_equality"),

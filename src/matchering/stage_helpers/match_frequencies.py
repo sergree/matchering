@@ -21,12 +21,14 @@ from time import time
 import numpy as np
 from scipy import interpolate, signal
 
-from ..defaults import Config
+from ..defaults import Config, ConfigError
 from ..dsp import ms_to_lr, rms, smooth_lowess
 from ..log import Code, ModuleError, debug, warning
 
 
 def average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
+    if loudest_pieces.shape[-1] < fft_size:
+        raise ConfigError('Each analysis piece must fit one FFT window. Increase "max_piece_size" or reduce "fft_size"')
     *_, specs = signal.stft(
         loudest_pieces,
         sample_rate,

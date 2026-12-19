@@ -51,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Matchering can now master a repeating loop even when rounding puts the average level just above the loudest section.
+- Matchering rejects non-finite audio samples and checks each master before writing any output. A damaged reference profile that causes numerical overflow now raises error `4107`.
+- Very short tracks now report `4003` or `4103` based on their length after resampling. Invalid FFT and limiter window sizes raise `ConfigError`.
+
 - Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
 - Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet. Matchering also cleans up partial WAV files after a decoding error.
 - Each `Config` instance now gets its own default limiter settings.

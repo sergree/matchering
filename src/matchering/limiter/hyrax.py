@@ -33,8 +33,8 @@ def __sliding_window_fast(array: np.ndarray, window_size: int, mode: str = "atta
         window_size = make_odd(window_size)
         return maximum_filter1d(array, size=(2 * window_size - 1))
     half_window_size = (window_size - 1) // 2
-    array = np.pad(array, (half_window_size, 0))
-    return maximum_filter1d(array, size=window_size)[:-half_window_size]
+    padded = np.pad(array, (half_window_size, 0))
+    return maximum_filter1d(padded, size=window_size)[: len(array)]
 
 
 def __process_attack(array: np.ndarray, config: Config) -> tuple[np.ndarray, np.ndarray]:
@@ -78,9 +78,14 @@ def _limit(array: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
     hard_clip = rectify(array, config.threshold)
 
     # Rectification puts every sample at or above 1
-    if np.isclose(hard_clip.max(initial=1.0), 1.0):
+    peak = hard_clip.max(initial=1.0)
+    if np.isclose(peak, 1.0):
         debug("The limiter is not needed!")
         return array, 1.0
+
+    # The envelope stores 1 - gain. Rounding it to one would mute the peak.
+    if 1.0 - 1.0 / peak == 1.0:
+        raise FloatingPointError("The limiter gain is too small to represent")
 
     # Each float64 envelope takes about 300 MiB for 15 minutes at 44.1 kHz
     np.divide(1.0, hard_clip, out=hard_clip)

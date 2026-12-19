@@ -45,6 +45,19 @@ EBU_TONES = [
 ]
 
 
+@pytest.mark.parametrize("rate", [0, -1, 44100.0, 44100.5, True])
+def test_meters_reject_invalid_rates_even_on_empty_input(rate: Any) -> None:
+    for meter in (integrated_lufs, true_peak_db):
+        with pytest.raises(ValueError, match="sample_rate"):
+            meter(np.empty(0), rate)
+
+
+def test_meters_accept_numpy_integer_rates() -> None:
+    data = np.random.default_rng(42).standard_normal(24000)
+    for meter in (integrated_lufs, true_peak_db):
+        assert meter(data, np.int32(48000)) == meter(data, 48000)
+
+
 def response(biquads: tuple[list[float], ...], rate: int, frequencies: Any) -> np.ndarray:
     z = np.exp(-2j * np.pi * np.asarray(frequencies) / rate)
 

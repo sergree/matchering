@@ -173,3 +173,10 @@ def test_loudest_pieces_of_silence_do_not_crash() -> None:
     indexes, match_rms = get_lpis_and_match_rms(np.zeros(4), 0.0)
     assert list(indexes[0]) == [0, 1, 2, 3]
     assert match_rms == 0
+
+
+def test_repeated_pieces_survive_rounding_of_the_average() -> None:
+    level = 0.25
+    indexes, match_rms = get_lpis_and_match_rms(np.full(10, level), np.nextafter(level, np.inf))
+    np.testing.assert_array_equal(indexes[0], np.arange(10))
+    assert match_rms == level

@@ -455,7 +455,7 @@ def test_three_references_keep_the_exact_weighted_levels(audio, tmp_path, studio
     studio.assert_same("raw.wav", "disk.wav")
 
 
-@pytest.mark.parametrize("field", ["post_gain", "zero_rms", "huge_int", "weights", "spectrum"])
+@pytest.mark.parametrize("field", ["post_gain", "zero_rms", "huge_int", "overflow", "weights", "spectrum"])
 def test_profile_values_that_break_processing_are_rejected(audio, tmp_path, field: str) -> None:
     path = tmp_path / "broken.mgprofile"
     result = tmp_path / "result.wav"
@@ -468,6 +468,8 @@ def test_profile_values_that_break_processing_are_rejected(audio, tmp_path, fiel
         first["match_rms"] = 0
     elif field == "huge_int":
         first["match_rms"] = 10**500
+    elif field == "overflow":
+        first["match_rms"] = 1e100
     elif field == "weights":
         data["reference_weights_levels"] = [1e308, 1e308]
     else:
@@ -476,6 +478,29 @@ def test_profile_values_that_break_processing_are_rejected(audio, tmp_path, fiel
     with pytest.raises(ModuleError, match=r"^4107: "):
         process(audio.target, path, result)
     assert not result.exists()
+
+
+@pytest.mark.parametrize("level", [1e-300, 1e32])
+def test_profile_must_allow_a_representable_gain(audio, tmp_path, level: float) -> None:
+    profile = matchering.analyze(audio.reference)
+    analysis = dataclasses.replace(profile.analyses[0], match_rms=level)
+    profile = dataclasses.replace(profile, analyses=(analysis,))
+    master = tmp_path / "master.wav"
+    with pytest.raises(ModuleError, match=r"^4107: "):
+        matchering.process(audio.target, profile, [matchering.pcm16(master)])
+    assert not master.exists()
+
+
+def test_float_overflow_is_caught_before_any_master_is_written(audio, tmp_path) -> None:
+    profile = matchering.analyze(audio.reference)
+    spectrum = np.full_like(profile.analyses[0].mid_average_fft, 1e100)
+    analysis = dataclasses.replace(profile.analyses[0], mid_average_fft=spectrum)
+    profile = dataclasses.replace(profile, analyses=(analysis,))
+    normalized = matchering.Result(tmp_path / "normalized.wav", "FLOAT", use_limiter=False)
+    plain = matchering.Result(tmp_path / "plain.wav", "FLOAT", use_limiter=False, normalize=False)
+    with pytest.raises(ModuleError, match=r"^4107: "):
+        matchering.process(audio.target, profile, [normalized, plain])
+    assert not list(tmp_path.iterdir())
 
 
 def test_reference_lists_are_checked_before_loading(audio, tmp_path) -> None:
@@ -500,8 +525,7 @@ def test_profile_keeps_a_read_only_snapshot(audio) -> None:
         assert not spectrum.flags.writeable
 
 
-@pytest.mark.filterwarnings("ignore:invalid value:RuntimeWarning")
-def test_analyze_logs_the_end_only_after_the_profile_exists(audio, tmp_path, log) -> None:
+def test_analyze_rejects_nonfinite_audio_before_building_a_profile(audio, tmp_path, log) -> None:
     broken = tmp_path / "infinite.wav"
     data, sample_rate = sf.read(audio.reference, always_2d=True)
     data[100, 0] = math.inf
@@ -509,7 +533,7 @@ def test_analyze_logs_the_end_only_after_the_profile_exists(audio, tmp_path, log
 
     with pytest.raises(ModuleError) as caught:
         matchering.analyze(broken)
-    assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED.value}: ")
+    assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_LOADING.value}: ")
     assert log.info == [f"{Code.INFO_LOADING.value}: Loading and analysis"]
 
 

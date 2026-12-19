@@ -102,7 +102,7 @@ def _starts(x: np.ndarray, sites: np.ndarray, k: int) -> np.ndarray:
 
 
 def _row_sum(products: np.ndarray) -> np.ndarray:
-    # The reference regression accumulates from left to right, including on robust passes
+    # statsmodels accumulates from left to right, including on robust passes
     return np.cumsum(products, axis=1, out=products)[:, -1:]
 
 
@@ -123,9 +123,20 @@ def _projection(
     weights /= np.where(valid[:, None], weights.sum(axis=1, keepdims=True), 1.0)
     mean = _row_sum(weights * windows)
     dx = windows - mean
-    # Squaring by multiplication can round differently from the reference pow()
+    # Multiplication can round differently from the pow() used by statsmodels
     variance = np.maximum(_row_sum(weights * np.float_power(dx, 2.0)), 1e-12)
     return weights * (1 + (centers - mean) * dx / variance), valid
+
+
+def _window_means(windows: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    # Match the order of addition in _projection. For many windows, accumulate
+    # one column at a time to avoid materializing all the products.
+    if len(windows) < len(weights):
+        return _row_sum(windows * weights).ravel()
+    means = np.zeros(len(windows))
+    for column, weight in zip(windows.T, weights, strict=True):
+        means += column * weight
+    return means
 
 
 def _unique_windows(x: np.ndarray, sites: np.ndarray, starts: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
@@ -144,7 +155,7 @@ def _unique_windows(x: np.ndarray, sites: np.ndarray, starts: np.ndarray, k: int
             indices = np.arange(len(sites))
             return indices, indices
         windows = sliding_window_view(x, k)[start[0] : start[-1] + 1 : stride]
-        means = np.einsum("ij,j->i", windows, weights, order="F")
+        means = _window_means(windows, weights)
         _, shifts = np.unique(x[sites[interior]] - means, return_inverse=True)
         offset[interior] = k + shifts.ravel()
     _, representatives, groups = np.unique(offset, return_index=True, return_inverse=True)

@@ -81,6 +81,9 @@ def test_mono_and_independent_channels(dtype):
     result = resample(samples, 48000, 44100)
     assert result.dtype == (np.float32 if dtype == np.int16 else dtype)
     assert result.shape == (91, 6)
+    if dtype == np.float32:
+        expected = resample(samples.astype(np.float64), 48000, 44100)
+        np.testing.assert_array_equal(result, expected.astype(np.float32))
     for channel in range(samples.shape[1]):
         mono = resample(samples[:, channel], 48000, 44100)
         np.testing.assert_array_equal(mono, result[:, channel])
@@ -110,6 +113,12 @@ def test_invalid_audio_shape(shape):
 def test_invalid_rate(source, target):
     with pytest.raises(ValueError, match="positive and finite"):
         resample([1, 2], source, target)
+
+
+@pytest.mark.parametrize("dtype", [complex, object, bool])
+def test_samples_must_be_real_numbers(dtype) -> None:
+    with pytest.raises(TypeError, match="real numbers"):
+        resample(np.ones(32, dtype=dtype), 44100, 48000)
 
 
 def test_too_short_for_a_single_output_frame():

@@ -71,7 +71,7 @@ def _kernels(curve: np.ndarray, step: int, scale: float, phases: np.ndarray) -> 
         start = distance[:, None] * _PRECISION
         offset = start.astype(np.int64)
         index = offset + taps
-        # The original filter uses only complete steps on each side
+        # resampy uses only complete filter steps on each side
         valid = index + step <= len(curve)
         index[~valid] = 0
         left = curve[index]

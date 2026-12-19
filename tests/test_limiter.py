@@ -19,10 +19,19 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import numpy as np
 import pytest
 
-from matchering import Config
+from matchering import Config, LimiterConfig
 from matchering.limiter import limit
 
 SAMPLE_RATE = 44100
+
+
+@pytest.mark.parametrize("hold", [0.03, 0.05])
+def test_one_and_two_sample_hold_preserve_the_envelope_length(hold: float) -> None:
+    config = Config(limiter=LimiterConfig(hold=hold))
+    samples = np.full((5000, 2), 1.2)
+    limited = limit(samples, config)
+    assert limited.shape == samples.shape
+    assert 0 < np.abs(limited).max() <= config.threshold + 1e-12
 
 
 @pytest.mark.parametrize("channels", [1, 2, 4])
