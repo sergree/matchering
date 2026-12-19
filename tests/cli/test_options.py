@@ -68,10 +68,19 @@ def test_formats_follow_the_extension_and_its_rules(audio, tmp_path: Path) -> No
         code, out = run(audio.target, audio.reference, tmp_path / name, *options)
         assert code == 2
         assert message in out
-    if sf.check_format("MP3", "MPEG_LAYER_III"):
-        code, out = run(audio.target, audio.reference, tmp_path / "f.mp3", "-q")
-        assert code == 0
-        assert sf.info(tmp_path / "f.mp3").format == "MP3"
+
+
+def test_mp3_master_has_both_id3_comments(audio, tmp_path: Path) -> None:
+    path = tmp_path / "master.mp3"
+    assert run(audio.target, audio.reference, path, "-q")[0] == 0
+    assert sf.info(path).format == "MP3"
+    data = path.read_bytes()
+    comment = f"Track mastered with Matchering {matchering.__version__} https://github.com/sergree/matchering"
+    assert data.startswith(b"ID3")
+    assert b"COMM" in data and comment.encode() in data
+    # ID3v1 stores the comment in the 30 bytes just before the genre
+    assert data[-128:-125] == b"TAG"
+    assert data[-31:-1] == b"Track mastered with Matchering"
 
 
 def test_folder_format_option(audio, tmp_path: Path) -> None:

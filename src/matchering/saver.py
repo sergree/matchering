@@ -27,6 +27,7 @@ from .log import debug
 DITHER_BITS = {"PCM_16": 16, "PCM_24": 24}
 DITHER_BLOCK = 8192
 DITHER_SEED = 2016
+_COMMENT_FORMATS = ("AIFF", "CAF", "FLAC", "MP3", "OGG", "RF64", "WAV", "WAVEX")
 
 
 def _dithered(result: np.ndarray, bits: int) -> Iterator[np.ndarray]:
@@ -53,6 +54,8 @@ def save(
     subtype: str,
     name: str = "result",
     dither: bool = False,
+    *,
+    comment: str | None = None,
 ) -> None:
     name = name.upper()
     debug(f"Saving the {name} {sample_rate} Hz Stereo {subtype} to: '{file}'...")
@@ -62,10 +65,13 @@ def save(
     bits = DITHER_BITS.get(subtype.upper()) if dither else None
     if bits is not None:
         debug(f"Dithering the {name} with TPDF noise before {subtype}...")
-        channels = 1 if result.ndim == 1 else result.shape[1]
-        with sf.SoundFile(file, "w", samplerate=sample_rate, channels=channels, subtype=subtype) as handle:
+    channels = 1 if result.ndim == 1 else result.shape[1]
+    with sf.SoundFile(file, "w", samplerate=sample_rate, channels=channels, subtype=subtype) as handle:
+        if comment is not None and handle.format in _COMMENT_FORMATS:
+            handle.comment = comment
+        if bits is None:
+            handle.write(result)
+        else:
             for integers in _dithered(result, bits):
                 handle.write(integers)
-    else:
-        sf.write(file, result, sample_rate, subtype)
     debug(f"'{file}' is saved")

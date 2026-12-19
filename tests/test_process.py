@@ -54,8 +54,13 @@ RESULT_FORMATS = [
     pytest.param("wav", "WAV", "PCM_16", id="wav-pcm16"),
     pytest.param("wav", "WAV", "PCM_24", id="wav-pcm24"),
     pytest.param("wav", "WAV", "FLOAT", id="wav-float"),
+    pytest.param("wavex", "WAVEX", "PCM_16", id="wavex"),
+    pytest.param("rf64", "RF64", "PCM_16", id="rf64"),
+    pytest.param("aiff", "AIFF", "PCM_16", id="aiff"),
+    pytest.param("caf", "CAF", "PCM_16", id="caf"),
     pytest.param("flac", "FLAC", "PCM_24", id="flac-pcm24"),
     pytest.param("mp3", "MP3", "MPEG_LAYER_III", id="mp3"),
+    pytest.param("ogg", "OGG", "VORBIS", id="ogg-vorbis"),
 ]
 
 
@@ -63,12 +68,27 @@ RESULT_FORMATS = [
 def test_result_formats(audio, tmp_path, extension: str, container: str, subtype: str) -> None:
     result = tmp_path / f"result.{extension}"
     matchering.process(str(audio.target), str(audio.reference), [Result(str(result), subtype)])
-    info = sf.info(result)
-    assert (info.format, info.subtype, info.samplerate, info.channels) == (container, subtype, SAMPLE_RATE, 2)
-    data, _ = read(result)
+    comment = f"Track mastered with Matchering {matchering.__version__} https://github.com/sergree/matchering"
+    with sf.SoundFile(result) as master:
+        assert (master.format, master.subtype) == (container, subtype)
+        assert (master.samplerate, master.channels) == (SAMPLE_RATE, 2)
+        assert master.comment == comment
+        data = master.read()
     assert abs(data.shape[0] - TARGET_SAMPLES) < SAMPLE_RATE // 20
-    if subtype != "MPEG_LAYER_III":
+    if container not in {"MP3", "OGG"}:
         assert np.abs(data).max() <= 1.0
+
+
+def test_formats_without_comments_keep_the_complete_master(audio, tmp_path) -> None:
+    paths = [tmp_path / f"master.{ext}" for ext in ("wav", "au", "w64", "ircam", "nist", "voc")]
+    matchering.process(audio.target, audio.reference, [matchering.pcm16(path, dither=False) for path in paths])
+    with sf.SoundFile(paths[0]) as wav:
+        assert wav.comment
+        expected = wav.read()
+    for path in paths[1:]:
+        data, rate = read(path)
+        assert rate == SAMPLE_RATE
+        np.testing.assert_array_equal(data, expected)
 
 
 def test_limited_plain_and_normalized_results_from_one_call(audio, tmp_path) -> None:

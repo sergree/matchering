@@ -152,11 +152,9 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Studio:
     place = Studio(tmp_path)
     save = matchering.core.save
 
-    def spy(
-        file: Any, result: np.ndarray, sample_rate: int, subtype: str, name: str = "result", dither: bool = False
-    ) -> None:
+    def spy(file: Any, result: np.ndarray, *args: Any, **kwargs: Any) -> None:
         place.arrays.append((os.path.basename(os.fspath(file)), np.array(result, copy=True)))
-        save(file, result, sample_rate, subtype, name, dither=dither)
+        save(file, result, *args, **kwargs)
 
     monkeypatch.setattr(matchering.core, "save", spy)
     return place
