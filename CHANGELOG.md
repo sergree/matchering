@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Config` and `LimiterConfig` now validate settings even under `python -O`. Failed checks raise `ConfigError` and name the offending field. `ConfigError` inherits from both `ValueError` and `AssertionError`, so existing `except AssertionError` handlers still work.
 - `Result` now includes the file name in errors for missing extensions, unsupported formats, and incompatible subtypes.
 - The CLI explains how to resolve sample rate and FFT size mismatches when using a profile (error `4108`).
+- Masters now include a short credit in formats that support comments.
 - The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.
 - Package metadata now identifies the license as `GPL-3.0-or-later` using SPDX.
 - The matching EQ now uses `scipy.interpolate.make_interp_spline` instead of the legacy `interp1d`. EQ curves and output samples matched bit for bit in regression tests.

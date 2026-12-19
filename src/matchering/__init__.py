@@ -11,6 +11,8 @@ Audio Matching and Mastering Python Library
 
 import importlib.metadata
 
+__version__ = importlib.metadata.version("matchering")
+
 from .checker import check as check
 from .core import analyze as analyze
 from .core import process as process
@@ -26,5 +28,3 @@ from .report import Report as Report
 from .results import Result as Result
 from .results import pcm16 as pcm16
 from .results import pcm24 as pcm24
-
-__version__ = importlib.metadata.version("matchering")

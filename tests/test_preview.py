@@ -41,6 +41,9 @@ def test_previews_of_a_short_track_are_the_whole_track(audio, tmp_path) -> None:
         preview_result=matchering.pcm16(str(result_preview)),
     )
     assert np.array_equal(sf.read(result_preview)[0], sf.read(result)[0])
+    for path in (target_preview, result_preview):
+        with sf.SoundFile(path) as preview:
+            assert preview.comment == ""
     threshold = Config().threshold
     expected = tmp_path / "expected_target_preview.wav"
     sf.write(expected, np.clip(sf.read(audio.target)[0], -threshold, threshold), SAMPLE_RATE, subtype="PCM_16")

@@ -16,7 +16,6 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-import importlib.metadata
 import math
 import os
 import sys
@@ -27,6 +26,7 @@ from typing import TypeAlias, TypeVar, cast
 
 import numpy as np
 
+from . import __version__
 from .checker import check, check_equality
 from .defaults import Config
 from .dsp import channel_count, size
@@ -216,7 +216,7 @@ def analyze(
         config.fft_size,
         config.max_piece_size,
         config.threshold,
-        importlib.metadata.version("matchering"),
+        __version__,
     )
     debug_line()
     info(Code.INFO_COMPLETED)
@@ -288,8 +288,9 @@ def process(
 
     debug_line()
     info(Code.INFO_EXPORTING)
+    comment = f"Track mastered with Matchering {__version__} https://github.com/sergree/matchering"
     for result in results:
-        save(result.file, masters[result._variant], rate, result.subtype, dither=result.dither)
+        save(result.file, masters[result._variant], rate, result.subtype, dither=result.dither, comment=comment)
 
     if preview_target or preview_result:
         assert loaded_target is not None
