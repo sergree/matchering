@@ -20,7 +20,7 @@ import json
 import math
 import os
 from dataclasses import dataclass
-from typing import Any, Self, TypeGuard
+from typing import Any, Self, TypeGuard, cast
 
 import numpy as np
 
@@ -105,7 +105,8 @@ def _snapshot(analysis: ReferenceAnalysis) -> ReferenceAnalysis:
     side = analysis.side_average_fft.copy()
     mid.flags.writeable = side.flags.writeable = False
     # Python's sum() can round native floats differently from NumPy scalars
-    return ReferenceAnalysis(analysis.final_amplitude_coefficient, np.float64(analysis.match_rms), mid, side)
+    match_rms = cast("float", np.float64(analysis.match_rms))
+    return ReferenceAnalysis(analysis.final_amplitude_coefficient, match_rms, mid, side)
 
 
 @dataclass(frozen=True, repr=False)

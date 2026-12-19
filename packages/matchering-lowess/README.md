@@ -32,9 +32,9 @@ weights for the second fit. The robust fit recomputed them.
 
 | Metric | statsmodels 0.15.0 | Matchering LOWESS 0.1.0 |
 |---|---:|---:|
-| First fit | 16.282 ms | **3.537 ms** (4.6x as fast) |
-| New curve, same grid | 15.809 ms | **0.237 ms** (66.7x as fast) |
-| Robust fit (`it=2`) | 48.847 ms | **29.856 ms** (1.6x as fast) |
+| First fit | 21.961 ms | **4.977 ms** (4.4x as fast) |
+| New curve, same grid | 19.706 ms | **0.275 ms** (71.7x as fast) |
+| Robust fit (`it=2`) | 56.371 ms | **36.430 ms** (1.5x as fast) |
 | Direct dependencies | 6 (including pandas) | **2** (NumPy, SciPy) |
 
 All 33 curves matched the statsmodels output bit for bit in this test.

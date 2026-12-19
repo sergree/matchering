@@ -20,6 +20,7 @@ import math
 from typing import Literal
 
 from .log import debug
+from .utils import ms_to_samples
 
 # Preserve the analysis window when doubling or quadrupling 44.1 or 48 kHz
 FFT_SIZE_BY_RATE = {32000: 4096, 44100: 4096, 48000: 4096, 88200: 8192, 96000: 8192, 176400: 16384, 192000: 16384}
@@ -181,8 +182,15 @@ class Config:
         self.temp_folder = temp_folder
 
         _check(isinstance(limiter, LimiterConfig), '"limiter" must be a LimiterConfig')
+        for field, duration in (("attack", limiter.attack), ("hold", limiter.hold)):
+            _check(
+                math.isfinite(duration) and ms_to_samples(duration, internal_sample_rate) > 0,
+                f'"{field}" must span at least one sample',
+            )
         self.limiter = limiter
 
         # NaN fails both comparisons
         _check(0 <= eq_strength <= 1, '"eq_strength" must be between 0 and 1')
+        # A cubic spline needs at least four frequency bins
+        _check(eq_strength == 0 or fft_size >= 8, '"fft_size" must be at least 8 when EQ is enabled')
         self.eq_strength = eq_strength

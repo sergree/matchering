@@ -16,6 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,21 @@ import matchering
 from matchering import cli
 
 from .helpers import run
+
+
+def test_overflow_in_a_profile_preserves_the_previous_master(audio, tmp_path: Path) -> None:
+    profile = tmp_path / "broken.mgprofile"
+    matchering.analyze(audio.reference).save(profile)
+    data = json.loads(profile.read_text(encoding="utf-8"))
+    data["references"][0]["match_rms"] = 1e100
+    profile.write_text(json.dumps(data), encoding="utf-8")
+    master = tmp_path / "master.wav"
+    master.write_bytes(b"previous")
+
+    code, text = run(audio.target, profile, master, "--force")
+
+    assert code == 1 and "error 4107:" in text
+    assert master.read_bytes() == b"previous"
 
 
 def test_profile_command_saves_what_the_library_saves(audio, tmp_path: Path) -> None:

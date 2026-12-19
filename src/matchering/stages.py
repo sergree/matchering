@@ -16,8 +16,10 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 
@@ -35,6 +37,7 @@ from .stage_helpers import (
     match_frequencies,
     measure_reference,
     normalize_reference,
+    reference_pieces,
 )
 from .utils import to_db
 
@@ -57,7 +60,7 @@ class _LevelMatch:
     side: np.ndarray
     loud_mid: np.ndarray
     loud_side: np.ndarray
-    analyses: list[ReferenceAnalysis]
+    eq_references: list[tuple[ReferenceAnalysis, float]]
     divisions: int
     piece_size: int
     reference_rms: float
@@ -66,7 +69,8 @@ class _LevelMatch:
 def _match_levels(
     target: np.ndarray,
     references: Sequence[np.ndarray | ReferenceAnalysis],
-    reference_weights: Sequence[float],
+    level_weights: Sequence[float],
+    frequency_weights: Sequence[float],
     config: Config,
     details: _Details,
 ) -> _LevelMatch:
@@ -84,15 +88,14 @@ def _match_levels(
         if isinstance(reference, ReferenceAnalysis):
             # Match normalize(): both clamps are Python scalars, the measured ratio is a NumPy scalar
             coeff = reference.final_amplitude_coefficient
-            amplitude_coefficients.append(coeff if coeff in (1.0, config.min_value) else np.float64(coeff))
+            if coeff not in (1.0, config.min_value):
+                coeff = cast("float", np.float64(coeff))
+            amplitude_coefficients.append(coeff)
             continue
-        norm_ref, amp_coeff = normalize_reference(reference, config)
-        normalized_references[i] = norm_ref
+        normalized_references[i], amp_coeff = normalize_reference(reference, config)
         amplitude_coefficients.append(amp_coeff)
 
-    details.reference = sum(
-        coeff * weight for coeff, weight in zip(amplitude_coefficients, reference_weights, strict=False)
-    )
+    details.reference = sum(coeff * weight for coeff, weight in zip(amplitude_coefficients, level_weights, strict=True))
 
     (
         target_mid,
@@ -104,19 +107,25 @@ def _match_levels(
         target_piece_size,
     ) = analyze_levels(target, "target", config)
 
-    analyses: list[ReferenceAnalysis] = []
-    for i, reference in enumerate(references):
+    eq_references: list[tuple[ReferenceAnalysis, float]] = []
+    reference_levels = []
+    for i, (reference, weight) in enumerate(zip(references, frequency_weights, strict=True)):
+        needs_spectrum = config.eq_strength != 0 and weight != 0
         if isinstance(reference, ReferenceAnalysis):
-            analyses.append(reference)
+            analysis = reference
+        elif needs_spectrum:
+            measured = measure_reference(normalized_references.pop(i), f"reference_{i}", config)
+            analysis = ReferenceAnalysis(amplitude_coefficients[i], *measured)
+        else:
+            # Matching levels alone does not require a complete FFT window
+            match_rms = reference_pieces(normalized_references.pop(i), f"reference_{i}", config)[0]
+            reference_levels.append(match_rms)
             continue
-        match_rms, mid_average_fft, side_average_fft = measure_reference(
-            normalized_references.pop(i), f"reference_{i}", config
-        )
-        analyses.append(ReferenceAnalysis(amplitude_coefficients[i], match_rms, mid_average_fft, side_average_fft))
+        if needs_spectrum:
+            eq_references.append((analysis, weight))
+        reference_levels.append(analysis.match_rms)
 
-    reference_match_rms = sum(
-        analysis.match_rms * weight for analysis, weight in zip(analyses, reference_weights, strict=False)
-    )
+    reference_match_rms = sum(level * weight for level, weight in zip(reference_levels, level_weights, strict=True))
 
     rms_coefficient, target_mid, target_side = get_rms_c_and_amplify_pair(
         target_mid,
@@ -137,31 +146,23 @@ def _match_levels(
         side=target_side,
         loud_mid=target_mid_loudest_pieces,
         loud_side=target_side_loudest_pieces,
-        analyses=analyses,
+        eq_references=eq_references,
         divisions=target_divisions,
         piece_size=target_piece_size,
         reference_rms=reference_match_rms,
     )
 
 
-def _match_firs(
-    levels: _LevelMatch,
-    reference_weights: Sequence[float],
-    config: Config,
-) -> tuple[np.ndarray, np.ndarray]:
-    # A reference used only for levels need not have a usable EQ spectrum
-    active = [
-        (analysis, weight) for analysis, weight in zip(levels.analyses, reference_weights, strict=False) if weight != 0
-    ]
+def _match_firs(levels: _LevelMatch, config: Config) -> tuple[np.ndarray, np.ndarray]:
     mid = match_frequencies.average_fft(levels.loud_mid, config.internal_sample_rate, config.fft_size)
     mid_fir = sum(
         match_frequencies.fir_from_spectrum(mid, analysis.mid_average_fft, "mid", config) * weight
-        for analysis, weight in active
+        for analysis, weight in levels.eq_references
     )
     side = match_frequencies.average_fft(levels.loud_side, config.internal_sample_rate, config.fft_size)
     side_fir = sum(
         match_frequencies.fir_from_spectrum(side, analysis.side_average_fft, "side", config) * weight
-        for analysis, weight in active
+        for analysis, weight in levels.eq_references
     )
 
     return np.asarray(mid_fir), np.asarray(side_fir)
@@ -263,11 +264,24 @@ def main(
     )[:3]
 
 
+def _weight_total(weights: Sequence[float], reference_count: int) -> float:
+    try:
+        if len(weights) != reference_count or not all(w >= 0 for w in weights):
+            raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
+        with np.errstate(over="raise", invalid="raise"):
+            total = sum(weights)
+        if not math.isfinite(total) or total <= 0:
+            raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
+    except (TypeError, ValueError, ArithmeticError) as error:
+        raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS) from error
+    return total
+
+
 def _normalize_weights(weights: Sequence[float] | None, reference_count: int) -> list[float]:
     # Even the default weights can sum to slightly more or less than 1
     if weights is None:
         weights = [1.0 / reference_count] * reference_count
-    total = sum(weights)
+    total = _weight_total(weights, reference_count)
     return [weight / total for weight in weights]
 
 
@@ -290,7 +304,7 @@ def _run_stages(
     target, references = inputs
     del inputs[:]
 
-    levels = _match_levels(target, references, reference_weights_levels, config, details)
+    levels = _match_levels(target, references, reference_weights_levels, reference_weights_frequencies, config, details)
     if not keep_target:
         del target
     del references
@@ -301,7 +315,7 @@ def _run_stages(
     else:
         debug_line()
         info(Code.INFO_MATCHING_FREQS)
-        details.fir_mid, details.fir_side = _match_firs(levels, reference_weights_frequencies, config)
+        details.fir_mid, details.fir_side = _match_firs(levels, config)
 
     # Release the loudest sections before convolution allocates its FFT buffers
     target_mid, target_side = levels.mid, levels.side

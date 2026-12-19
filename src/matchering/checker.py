@@ -41,21 +41,30 @@ def __check_sample_rate(
     return array, required_sample_rate
 
 
-def __check_length(
-    array: np.ndarray,
-    sample_rate: int,
-    max_length: float,
-    min_length: int,
-    name: str,
-    error_code_max: Code,
-    error_code_min: Code,
-) -> None:
+def __check_length(array: np.ndarray, sample_rate: int, config: Config, name: str) -> None:
     length = size(array)
     debug(f"{name} audio length: {length} samples ({time_str(length, sample_rate)})")
-    if length > max_length:
-        raise ModuleError(error_code_max)
-    elif length < min_length:
-        raise ModuleError(error_code_min)
+    if length > config.max_length * sample_rate:
+        raise ModuleError(
+            Code.ERROR_TARGET_LENGTH_IS_EXCEEDED if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED
+        )
+    # The resampler rounds down to whole frames
+    if length * config.internal_sample_rate // sample_rate <= config.fft_size:
+        raise ModuleError(
+            Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL
+        )
+
+
+def _all_finite(array: np.ndarray, *, single_precision: bool = False) -> bool:
+    # Bound the temporary mask even for long, high-rate tracks
+    block = 262144
+    for i in range(0, len(array), block):
+        samples = array[i : i + block]
+        if not np.isfinite(samples).all():
+            return False
+        if single_precision and np.abs(samples).max() > np.finfo(np.float32).max:
+            return False
+    return True
 
 
 def __check_channels(array: np.ndarray, info_code_mono: Code, error_code_not_stereo: Code) -> np.ndarray:
@@ -85,15 +94,7 @@ def __check_clipping_limiting(
 def check(array: np.ndarray, sample_rate: int, config: Config, name: str) -> tuple[np.ndarray, int]:
     name = name.upper()
 
-    __check_length(
-        array,
-        sample_rate,
-        config.max_length * sample_rate,
-        config.fft_size * sample_rate // config.internal_sample_rate,
-        name,
-        Code.ERROR_TARGET_LENGTH_IS_EXCEEDED if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED,
-        Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL if name == "TARGET" else Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL,
-    )
+    __check_length(array, sample_rate, config, name)
 
     array = __check_channels(
         array,
@@ -102,6 +103,9 @@ def check(array: np.ndarray, sample_rate: int, config: Config, name: str) -> tup
         if name == "TARGET"
         else Code.ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED,
     )
+
+    if not _all_finite(array):
+        raise ModuleError(Code.ERROR_TARGET_LOADING if name == "TARGET" else Code.ERROR_REFERENCE_LOADING)
 
     array, sample_rate = __check_sample_rate(
         array,

@@ -27,9 +27,8 @@ from typing import TypeAlias, TypeVar, cast
 import numpy as np
 
 from . import __version__
-from .checker import check, check_equality
+from .checker import _all_finite, check, check_equality
 from .defaults import Config
-from .dsp import channel_count, size
 from .loader import _FileInput, load
 from .log import Code, ModuleError, debug, debug_line, info
 from .preview_creator import create_preview
@@ -38,7 +37,7 @@ from .report import Report, build_report, measure
 from .results import LIMITED, NORMALIZED, PLAIN, Result
 from .saver import save
 from .stage_helpers import ReferenceAnalysis, analyze_reference
-from .stages import _Details, _normalize_weights, _run_stages
+from .stages import _Details, _normalize_weights, _run_stages, _weight_total
 from .stages import main as main
 from .utils import get_temp_folder
 
@@ -63,16 +62,10 @@ def _weight(value: object) -> float:
 def _reference_weights(weights: object, reference_count: int) -> tuple[float, ...] | None:
     if weights is None:
         return None
-    if not isinstance(weights, (list, tuple)) or len(weights) != reference_count:
+    if not isinstance(weights, (list, tuple)):
         raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
-    try:
-        values = tuple(_weight(w) for w in weights)
-        total = sum(values)
-        valid = math.isfinite(total) and total > 0 and all(w >= 0 for w in values)
-    except (ValueError, OverflowError):
-        raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS) from None
-    if not valid:
-        raise ModuleError(Code.ERROR_REFERENCE_WEIGHTS)
+    values = tuple(_weight(w) for w in weights)
+    _weight_total(values, reference_count)
     return values
 
 
@@ -107,12 +100,13 @@ def _load_profile(source: Profile | _ProfileFile, index: int, config: Config) ->
             f"the settings are {config.internal_sample_rate} Hz and fft_size {config.fft_size}"
         )
         raise ModuleError(Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH)
-    # A finite value in a JSON file can still overflow when squared or divided during processing
+    # A nonzero RMS must come from a representable mean square
+    min_rms = math.sqrt(math.ulp(0.0))
     max_rms = math.sqrt(sys.float_info.max)
     max_bin = sys.float_info.max * config.min_value
     for analysis in profile.analyses:
         if (
-            analysis.match_rms > max_rms
+            not min_rms <= analysis.match_rms <= max_rms
             or analysis.mid_average_fft.max() > max_bin
             or analysis.side_average_fft.max() > max_bin
         ):
@@ -140,14 +134,12 @@ def _prepare_references(
     levels: tuple[float, ...] | None,
     frequencies: tuple[float, ...] | None,
     target: np.ndarray,
-    target_sample_rate: int,
     config: Config,
     temp_folder: str,
 ) -> tuple[list[np.ndarray | ReferenceAnalysis], list[float], list[float]]:
     references: list[np.ndarray | ReferenceAnalysis] = []
     audio: list[np.ndarray] = []
     profiles: list[Profile | None] = []
-    reference_sample_rate = None
     for i, source in enumerate(sources):
         if isinstance(source, Profile) or _is_profile(source):
             profile = _load_profile(cast("Profile | _ProfileFile", source), i, config)
@@ -156,23 +148,14 @@ def _prepare_references(
             continue
         profiles.append(None)
         ref, ref_sr = load(source, f"reference_{i}", temp_folder)
-        ref, ref_sr = check(ref, ref_sr, config, f"reference_{i}")
+        ref, _ = check(ref, ref_sr, config, f"reference_{i}")
         references.append(ref)
         audio.append(ref)
-        if reference_sample_rate is None:
-            reference_sample_rate = ref_sr
 
     # Finish loading every source before reporting a duplicate
     if not config.allow_equality:
         for ref in audio:
             check_equality(target, ref)
-
-    valid = target_sample_rate == config.internal_sample_rate
-    if audio:
-        valid = valid and reference_sample_rate == config.internal_sample_rate
-    valid = valid and all(channel_count(ref) == 2 and size(ref) > config.fft_size for ref in [target, *audio])
-    if not valid:
-        raise ModuleError(Code.ERROR_VALIDATION)
 
     return (
         references,
@@ -203,9 +186,7 @@ def analyze(
     analyses = []
     for i, source in enumerate(sources):
         array, sample_rate = load(source, f"reference_{i}", temp_folder)
-        array, sample_rate = check(array, sample_rate, config, f"reference_{i}")
-        if not (channel_count(array) == 2 and size(array) > config.fft_size):
-            raise ModuleError(Code.ERROR_VALIDATION)
+        array, _ = check(array, sample_rate, config, f"reference_{i}")
         analyses.append(analyze_reference(array, f"reference_{i}", config))
 
     profile = Profile(
@@ -253,35 +234,51 @@ def process(
     temp_folder = config.temp_folder or get_temp_folder(results)
 
     loaded_target, target_sample_rate = load(target, "target", temp_folder)
-    loaded_target, target_sample_rate = check(loaded_target, target_sample_rate, config, "target")
+    loaded_target, _ = check(loaded_target, target_sample_rate, config, "target")
     target_loudness = measure(loaded_target, config.internal_sample_rate) if measure_loudness else None
 
     references, weights_levels, weights_frequencies = _prepare_references(
-        sources, levels, frequencies, loaded_target, target_sample_rate, config, temp_folder
+        sources, levels, frequencies, loaded_target, config, temp_folder
     )
 
     requested = {result._variant for result in results}
+    has_profile = any(isinstance(ref, ReferenceAnalysis) for ref in references)
+    invalid_audio = Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED if has_profile else Code.ERROR_VALIDATION
     # Give _run_stages ownership of the audio arrays so it can free them early
     inputs = [loaded_target, references]
     del loaded_target, references
 
     details = _Details()
-    limited, plain, normalized, loaded_target = _run_stages(
-        inputs,
-        config,
-        details=details,
-        need_default=LIMITED in requested,
-        need_no_limiter=PLAIN in requested,
-        need_no_limiter_normalized=NORMALIZED in requested,
-        reference_weights_levels=weights_levels,
-        reference_weights_frequencies=weights_frequencies,
-        keep_target=bool(preview_target or preview_result),
-    )
+    try:
+        with np.errstate(over="raise", invalid="raise"):
+            limited, plain, normalized, loaded_target = _run_stages(
+                inputs,
+                config,
+                details=details,
+                need_default=LIMITED in requested,
+                need_no_limiter=PLAIN in requested,
+                need_no_limiter_normalized=NORMALIZED in requested,
+                reference_weights_levels=weights_levels,
+                reference_weights_frequencies=weights_frequencies,
+                keep_target=bool(preview_target or preview_result),
+            )
+    except (FloatingPointError, OverflowError) as error:
+        raise ModuleError(invalid_audio) from error
 
     # Preview priority is independent of the order in which the user requested the files
     masters = {
         kind: data for kind, data in ((LIMITED, limited), (PLAIN, plain), (NORMALIZED, normalized)) if data is not None
     }
+    preview_kind = next(iter(masters))
+
+    # Validate all variants before opening the first file. FLOAT stores 32-bit samples.
+    float_outputs = {result._variant for result in results if result.subtype.upper() == "FLOAT"}
+    if preview_result and preview_result.subtype.upper() == "FLOAT":
+        float_outputs.add(preview_kind)
+    for kind, data in masters.items():
+        if not _all_finite(data, single_precision=kind in float_outputs):
+            raise ModuleError(invalid_audio)
+
     rate = config.internal_sample_rate
     loudness = {kind: measure(data, rate) for kind, data in masters.items()} if measure_loudness else {}
     report = build_report(results, details, config.fft_size, rate, loudness, target_loudness)
@@ -294,7 +291,7 @@ def process(
 
     if preview_target or preview_result:
         assert loaded_target is not None
-        create_preview(loaded_target, next(iter(masters.values())), config, preview_target, preview_result)
+        create_preview(loaded_target, masters[preview_kind], config, preview_target, preview_result)
 
     debug_line()
     info(Code.INFO_COMPLETED)

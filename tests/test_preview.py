@@ -50,6 +50,22 @@ def test_previews_of_a_short_track_are_the_whole_track(audio, tmp_path) -> None:
     assert np.array_equal(sf.read(target_preview)[0], sf.read(expected)[0])
 
 
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_preview_prefers_limited_then_plain_then_normalized(audio, tmp_path, count: int) -> None:
+    # Request the least preferred master first
+    results = [
+        matchering.Result(tmp_path / "normalized.wav", "DOUBLE", use_limiter=False),
+        matchering.Result(tmp_path / "plain.wav", "DOUBLE", use_limiter=False, normalize=False),
+        matchering.Result(tmp_path / "limited.wav", "DOUBLE"),
+    ][:count]
+    preview = matchering.Result(tmp_path / "preview.wav", "DOUBLE")
+    matchering.process(audio.target, audio.reference, results, preview_result=preview)
+    actual = sf.read(preview.file)[0]
+    np.testing.assert_array_equal(actual, sf.read(results[-1].file)[0])
+    for result in results[:-1]:
+        assert not np.array_equal(actual, sf.read(result.file)[0])
+
+
 def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path) -> None:
     settings = Config(preview_size=6, preview_analysis_step=1.5, threshold=0.8)
     time = np.arange(20 * SAMPLE_RATE) / SAMPLE_RATE

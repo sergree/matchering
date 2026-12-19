@@ -58,6 +58,29 @@ def test_reused_weights_match_blockwise_fits(monkeypatch, size: int, frac: float
     np.testing.assert_allclose(cached, separate, rtol=0, atol=1e-14)
 
 
+def test_grouped_windows_preserve_each_projection() -> None:
+    x = np.linspace(0, 1, 8193)
+    k = 307
+    sites = _lowess._grid(x, 0.001).sites
+    starts = _lowess._starts(x, sites, k)
+    selected, groups = _lowess._unique_windows(x, sites, starts, k)
+    assert len(selected) < len(sites)
+    windows = np.lib.stride_tricks.sliding_window_view(x, k)[starts]
+    coefficients, _ = _lowess._projection(windows, x[sites, None])
+    assert coefficients[selected][groups].tobytes() == coefficients.tobytes()
+
+
+def test_robust_fit_on_a_cached_grid_recomputes_weights() -> None:
+    curve = np.random.default_rng(42).standard_normal(8193)
+    curve[2000] = 100
+    first = smooth(curve, frac=0.0375, delta=0.001)
+    robust = smooth(curve, frac=0.0375, it=1, delta=0.001)
+    # statsmodels 0.15.0, one robust pass across the outlier
+    expected = [-0.046032863419092136, -0.01647236108834466, 0.05949255243766384]
+    np.testing.assert_allclose(robust[[1977, 2000, 2052]], expected, rtol=0, atol=1e-12)
+    np.testing.assert_array_equal(smooth(curve, frac=0.0375, delta=0.001), first)
+
+
 def test_robust_passes_reweight_an_outlier() -> None:
     curve = np.array([0, 2, 1, -1, 0.5, 3, -2, 7, 9, 150, 4, 0, 1, 0, 5])
     result = smooth(curve, frac=0.5, it=2, delta=0.2)
@@ -105,3 +128,9 @@ def test_invalid_parameters(options):
 def test_one_curve_at_a_time():
     with pytest.raises(ValueError, match="one-dimensional"):
         smooth(np.ones((2, 4)), frac=0.5)
+
+
+@pytest.mark.parametrize("dtype", [complex, object, bool])
+def test_observations_must_be_real_numbers(dtype) -> None:
+    with pytest.raises(TypeError, match="real numbers"):
+        smooth(np.ones(9, dtype=dtype), frac=0.5)

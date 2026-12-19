@@ -278,6 +278,24 @@ def test_weights_are_normalized_and_equal_by_default() -> None:
     assert _normalize_weights(None, 49) == _normalize_weights(defaults, 49)
 
 
+@pytest.mark.parametrize("weights", [[1, 1, 1], [0, 0], [math.nan, 1], [-1, 2]])
+def test_stages_check_both_sets_of_weights(weights: list[float]) -> None:
+    x, y, z = np.random.default_rng(42).normal(size=(3, 5000, 2))
+    references = [y, z]
+    with pytest.raises(ModuleError, match=r"^4105: "):
+        main(x, references, Config(), reference_weights_levels=weights)
+    with pytest.raises(ModuleError, match=r"^4105: "):
+        main(x, references, Config(), reference_weights_frequencies=weights)
+
+
+def test_stages_accept_weight_sequences() -> None:
+    x, y, z = np.random.default_rng(42).normal(size=(3, 5000, 2))
+    result = main(x, [y, z], Config(), reference_weights_levels=range(2))
+    expected = main(x, [y, z], Config(), reference_weights_levels=[0, 1])
+    assert result[0] is not None and expected[0] is not None
+    np.testing.assert_array_equal(result[0], expected[0])
+
+
 BAD_WEIGHTS = [
     pytest.param([1.0], id="wrong-length"),
     pytest.param([0.0, 0.0], id="zero-sum"),
@@ -340,6 +358,52 @@ def test_process_reports_the_error_code(
             Config(**settings),
         )
     assert str(caught.value).startswith(f"{code.value}: ")
+
+
+@pytest.mark.parametrize(("frames", "rate"), [(4096, 44100), (4458, 48000), (4459, 48000)])
+def test_length_check_uses_the_resampled_frame_count(audio, tmp_path, frames: int, rate: int) -> None:
+    samples = np.random.default_rng(42).normal(0, 0.1, size=(frames, 2))
+    tiny = tmp_path / "short.wav"
+    sf.write(tiny, samples, rate)
+    with pytest.raises(ModuleError, match=r"^4003: "):
+        matchering.process(tiny, audio.reference, [matchering.pcm16(tmp_path / "master.wav")])
+    with pytest.raises(ModuleError, match=r"^4103: "):
+        matchering.analyze(tiny)
+
+
+def test_shortest_resampled_track_still_works() -> None:
+    samples = np.ones((4460, 2))
+    checked, _ = matchering.check(samples, 48000, Config(), "target")
+    assert len(checked) == 4097
+
+
+def test_too_short_pieces_are_reported_only_when_a_spectrum_is_needed(audio, tmp_path) -> None:
+    track = tmp_path / "loop.wav"
+    sf.write(track, sf.read(audio.short, frames=6659)[0], SAMPLE_RATE)
+    result = matchering.pcm16(tmp_path / "master.wav")
+    settings = Config(max_piece_size=0.15)
+    with pytest.raises(matchering.ConfigError, match="max_piece_size"):
+        matchering.process(track, audio.reference, [result], settings)
+    with pytest.raises(matchering.ConfigError, match="max_piece_size"):
+        matchering.process(audio.short, track, [result], settings)
+    with pytest.raises(matchering.ConfigError, match="max_piece_size"):
+        matchering.analyze(track, settings)
+
+    without_eq = Config(max_piece_size=0.15, eq_strength=0)
+    matchering.process(track, audio.short, [result], without_eq)
+    levels = matchering.process(audio.short, track, [result], without_eq)
+
+    # Only the first reference needs a spectrum. The short loop still sets the level.
+    mixed = matchering.process(
+        audio.short,
+        [audio.reference, track],
+        [result],
+        settings,
+        reference_weights_levels=[0, 1],
+        reference_weights_frequencies=[1, 0],
+    )
+    assert not mixed.eq.bypassed
+    assert mixed.levels.match_db == levels.levels.match_db
 
 
 def test_empty_reference_list_is_reported(audio, tmp_path) -> None:

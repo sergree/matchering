@@ -45,7 +45,7 @@ def mono_to_stereo(array: np.ndarray) -> np.ndarray:
     return np.repeat(array, repeats=2, axis=1)
 
 
-def count_max_peaks(array: np.ndarray) -> tuple[float, np.intp]:
+def count_max_peaks(array: np.ndarray) -> tuple[float, int | np.intp]:
     max_value = np.abs(array).max()
     max_count = np.count_nonzero(np.logical_or(np.isclose(array, max_value), np.isclose(array, -max_value)))
     return max_value, max_count

@@ -62,22 +62,20 @@ def analyze_reference(reference: np.ndarray, name: str, config: Config) -> Refer
     return ReferenceAnalysis(final_amplitude_coefficient, match_rms, mid_average_fft, side_average_fft)
 
 
+def reference_pieces(normalized: np.ndarray, name: str, config: Config) -> tuple[float, np.ndarray, np.ndarray]:
+    # Release the full mid and side channels before computing either spectrum
+    _, _, loud_mid, loud_side, match_rms, *_ = analyze_levels(normalized, name, config)
+    return match_rms, loud_mid, loud_side
+
+
 def measure_reference(normalized: np.ndarray, name: str, config: Config) -> tuple[float, np.ndarray, np.ndarray]:
-    (
-        _ref_mid,
-        _ref_side,
-        ref_mid_loudest_pieces,
-        ref_side_loudest_pieces,
-        ref_match_rms,
-        *_,
-    ) = analyze_levels(normalized, name, config)
-    # The spectra need only the loud pieces, and a caller that let go of the array frees it here
-    del normalized, _ref_mid, _ref_side
-
-    mid_average_fft = average_fft(ref_mid_loudest_pieces, config.internal_sample_rate, config.fft_size)
-    side_average_fft = average_fft(ref_side_loudest_pieces, config.internal_sample_rate, config.fft_size)
-
-    return ref_match_rms, mid_average_fft, side_average_fft
+    match_rms, loud_mid, loud_side = reference_pieces(normalized, name, config)
+    del normalized
+    return (
+        match_rms,
+        average_fft(loud_mid, config.internal_sample_rate, config.fft_size),
+        average_fft(loud_side, config.internal_sample_rate, config.fft_size),
+    )
 
 
 def __calculate_piece_sizes(
@@ -94,7 +92,8 @@ def __calculate_piece_sizes(
 
 
 def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> tuple[tuple[np.ndarray, ...], float]:
-    loudest_piece_idxs = np.where(rmses >= average_rms)
+    # For identical pieces the RMS of their levels can round just above every level
+    loudest_piece_idxs = np.where(rmses >= min(average_rms, rmses.max()))
 
     loudest_rmses = rmses[loudest_piece_idxs]
     match_rms = rms(loudest_rmses)

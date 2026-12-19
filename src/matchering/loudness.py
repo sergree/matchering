@@ -34,7 +34,7 @@ SHELF_48K = ([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.6
 HIGH_PASS_48K = ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621])
 # Match the high-pass gain to the published filter at this frequency or below Nyquist
 REFERENCE_FREQUENCY = 20000.0
-# Keep the 60 s boundaries for cumulative sums, but filter in smaller blocks
+# Cumulative sums restart every 60 s. Filter state carries across all blocks.
 BLOCK_SECONDS = 60
 FILTER_BLOCK = 32768
 TRUE_PEAK_RADIUS = 10
@@ -94,17 +94,26 @@ def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float]
     return shelf_b, shelf_a, high_pass_b, high_pass_a
 
 
-def integrated_lufs(array: np.ndarray, sample_rate: int) -> float | None:
+def _sample_rate(rate: int | np.integer) -> int:
+    if isinstance(rate, (bool, np.timedelta64)) or not isinstance(rate, (int, np.integer)) or rate <= 0:
+        raise ValueError("sample_rate must be a positive integer")
+    return int(rate)
+
+
+def integrated_lufs(array: np.ndarray, sample_rate: int | np.integer) -> float | None:
     """Loudness over 400 ms gating blocks with the two gates of ITU-R BS.1770.
 
     None when the track is shorter than one block or too quiet for the absolute gate.
     """
+    sample_rate = _sample_rate(sample_rate)
     if array.ndim == 1:
         array = array[:, None]
     block = round(GATE_BLOCK_SECONDS * sample_rate)
     if len(array) < block:
         return None
     # The blocks overlap by three quarters
+    if block < 4:
+        raise ValueError("sample_rate is too low for the LUFS gating interval")
     hop = block // 4
     shelf_b, shelf_a, high_pass_b, high_pass_a = k_weighting(sample_rate)
     channels = array.shape[1]
@@ -161,8 +170,9 @@ def _peak_phases(dtype: np.dtype) -> list[np.ndarray]:
     return [taps[p::OVERSAMPLING][::-1] for p in range(OVERSAMPLING)]
 
 
-def true_peak_db(array: np.ndarray, sample_rate: int) -> float | None:
+def true_peak_db(array: np.ndarray, sample_rate: int | np.integer) -> float | None:
     """The loudest sample of the track oversampled 4 times. None for digital silence."""
+    sample_rate = _sample_rate(sample_rate)
     if not array.size:
         return None
     if array.ndim == 1:

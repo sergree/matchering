@@ -81,6 +81,17 @@ def test_load_accepts_every_input_kind(audio, tmp_path, kind: str, source: str) 
     assert np.array_equal(sound, expected)
 
 
+def test_nonfinite_reference_is_rejected_even_without_eq(audio, tmp_path) -> None:
+    reference = tmp_path / "nonfinite.wav"
+    samples, rate = sf.read(audio.long_reference)
+    samples[-1, 0] = -np.inf
+    sf.write(reference, samples, rate, subtype="FLOAT")
+    master = tmp_path / "master.wav"
+    with pytest.raises(ModuleError, match=r"^4101: "):
+        matchering.process(audio.target, reference, [matchering.pcm16(master)], matchering.Config(eq_strength=0))
+    assert not master.exists()
+
+
 REFERENCE_INPUTS = [
     pytest.param("string", id="string"),
     pytest.param("path", id="path"),

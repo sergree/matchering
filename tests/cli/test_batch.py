@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 import soundfile as sf
 
@@ -109,6 +110,20 @@ def test_a_folder_is_not_a_completed_output(audio, tmp_path: Path) -> None:
     (tmp_path / "out" / "take.wav").mkdir(parents=True)
     code, out = run(mixes, audio.reference, tmp_path / "out")
     assert code == 2 and "folder" in out
+
+
+def test_nonfinite_track_does_not_replace_a_master_or_stop_the_batch(audio, tmp_path: Path) -> None:
+    tracks = make_folder(tmp_path / "tracks", {"b.wav": audio.target})
+    data, rate = sf.read(audio.target_48k)
+    data[-1, 1] = np.nan
+    sf.write(tracks / "a.wav", data, rate, subtype="FLOAT")
+    masters = make_folder(tmp_path / "masters", {"a.wav": audio.short})
+
+    code, text = run(tracks, audio.reference, masters, "--force", "--eq-strength", "0")
+
+    assert code == 1 and "error 4001:" in text
+    assert (masters / "a.wav").read_bytes() == audio.short.read_bytes()
+    assert (masters / "b.wav").exists()
 
 
 def test_hidden_files_and_folders_are_not_tracks(audio, tmp_path: Path) -> None:
