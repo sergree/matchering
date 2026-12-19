@@ -1,25 +1,31 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Numeric identifiers for progress messages, warnings, and errors."""
 
 from enum import IntEnum
 
 
 class Code(IntEnum):
+    """Numeric codes for progress (2xxx), warnings (3xxx), and errors (4xxx).
+
+    Use ``mg.log(show_codes=True, default_handler=print)`` to see the codes
+    alongside progress messages and warnings. Errors always include a code.
+    """
+
     INFO_UPLOADING = 2001
     INFO_WAITING = 2002
     INFO_LOADING = 2003

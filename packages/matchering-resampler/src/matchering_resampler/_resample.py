@@ -1,39 +1,39 @@
-"""
-Matchering Resampler
-Copyright (C) 2016-2027 Sergree
+# Matchering Resampler
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Filter design and interpolation adapted from resampy 0.4.3
+# https://github.com/bmcfee/resampy/tree/0.4.3
+#
+# ISC License
+#
+# Copyright (c) 2016, Brian McFee
+#
+# Permission to use, copy, modify, and/or distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-Filter design and interpolation adapted from resampy 0.4.3
-https://github.com/bmcfee/resampy/tree/0.4.3
-
-ISC License
-
-Copyright (c) 2016, Brian McFee
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-"""
+"""Blockwise resampling with a Kaiser-windowed sinc filter."""
 
 from fractions import Fraction
 from functools import cache
@@ -93,11 +93,48 @@ def _windows(data: np.ndarray, first: int, last: int, radius: int) -> np.ndarray
 
 
 def resample(data: ArrayLike, source_rate: float, target_rate: float) -> np.ndarray:
-    """Resample mono (frames,) or multichannel (frames, channels) audio in Hz.
+    """Change the sample rate of mono or multichannel audio.
 
-    The output has floor(frames * target_rate / source_rate) frames. Channel
-    layout and floating-point dtype are preserved. When the rate changes,
-    integer samples become float32 without scaling. Equal rates return a copy.
+    Parameters
+    ----------
+    data : array_like
+        Real samples with shape ``(frames,)`` or ``(frames, channels)``.
+        Each column is a separate channel.
+    source_rate, target_rate : float
+        Input and output rates in Hz. Both must be positive and finite.
+
+    Returns
+    -------
+    ndarray
+        Audio with ``floor(frames * target_rate / source_rate)`` frames
+        and the original channel layout. Equal rates return a copy.
+        When the rate changes, floating-point samples keep their dtype
+        and integer samples become ``float32`` in their original units.
+        No normalization or clipping.
+
+    Raises
+    ------
+    TypeError
+        If the samples have a nonnumeric, boolean, or complex dtype.
+    ValueError
+        If the input is empty, the shape or rates are invalid, the result
+        would have no frames, or downsampling exceeds the filter resolution.
+
+    Notes
+    -----
+    The resampler builds the ``kaiser_best`` filter table once and reuses
+    it across calls. Within each block, output positions with the same
+    fractional offset can share filter coefficients. Only the ends of the
+    track get zero padding.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from matchering_resampler import resample
+    >>> t = np.arange(48000) / 48000
+    >>> tone = np.sin(2 * np.pi * 440 * t)
+    >>> resample(tone, 48000, 44100).shape
+    (44100,)
     """
     if not (0 < source_rate < np.inf and 0 < target_rate < np.inf):
         raise ValueError("Sample rates must be positive and finite")

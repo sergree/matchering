@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Decode audio with SoundFile and fall back to FFmpeg for files on disk."""
 
 import os
 import subprocess
@@ -40,6 +40,37 @@ def _decode_path(file: bytes) -> str | bytes:
 
 
 def load(file: _FileInput, file_type: str, temp_folder: str) -> tuple[np.ndarray, int]:
+    """Decode a track at its original sample rate and channel count.
+
+    Parameters
+    ----------
+    file : str, path-like, bytes or binary file
+        A path or a readable, seekable file object positioned at the
+        start of the audio file. Bytes denote a path. If SoundFile does
+        not recognize the format, only paths can fall back to FFmpeg.
+    file_type : str
+        Use ``"target"`` or ``"reference"`` to select log and error codes.
+    temp_folder : str
+        Directory for the temporary WAV file if FFmpeg is needed.
+
+    Returns
+    -------
+    audio : ndarray of shape (frames, channels)
+        Floating-point samples. Mono has one column.
+    sample_rate : int
+        Sample rate in Hz.
+
+    Raises
+    ------
+    ModuleError
+        If decoding fails (4001 for the target, 4101 for a reference).
+
+    Examples
+    --------
+    >>> import matchering as mg
+    >>> audio, rate = mg.load("mix.wav", "target", ".")
+    >>> stereo, rate = mg.check(audio, rate, mg.Config(), "target")
+    """
     file_type = file_type.upper()
     # SoundFile uses the Unicode API on Windows only for str paths
     if isinstance(file, bytes):

@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Master tracks and build reusable reference profiles."""
 
 import math
 import os
@@ -170,6 +170,42 @@ def analyze(
     reference_weights_levels: list[_LevelT] | tuple[_LevelT, ...] | None = None,
     reference_weights_frequencies: list[_FrequencyT] | tuple[_FrequencyT, ...] | None = None,
 ) -> Profile:
+    """Analyze reference tracks once and reuse their sound across an album.
+
+    Parameters
+    ----------
+    reference : str, path-like, bytes, binary file or list
+        One audio input or a nonempty list of audio inputs. Bytes denote
+        a path. File objects must be readable and seekable. Profiles are
+        accepted only by ``process``.
+    config : Config, optional
+        Analysis settings. Each piece must fit a full FFT window, even
+        with zero EQ strength or a zero EQ weight. The profile stores
+        both spectra so you can change EQ strength later.
+    reference_weights_levels, reference_weights_frequencies : list or tuple, optional
+        Relative weights for level and EQ, respectively. Supply one
+        nonnegative number per track with a finite, positive sum.
+        Each set defaults independently to equal weights.
+
+    Returns
+    -------
+    Profile
+        Reference levels, mid and side spectra, and the original weights.
+
+    Raises
+    ------
+    ModuleError
+        If a reference or a set of weights is invalid.
+    ConfigError
+        If an analysis piece is shorter than one FFT window.
+
+    Examples
+    --------
+    >>> import matchering as mg
+    >>> profile = mg.analyze(["a.wav", "b.wav"], reference_weights_levels=[70, 30])
+    >>> profile.save("album.mgprofile")
+    >>> report = mg.process("mix.wav", profile, [mg.pcm24("track-01.wav")])
+    """
     if config is None:
         config = Config()
 
@@ -215,6 +251,75 @@ def process(
     reference_weights_frequencies: list[_FrequencyT] | tuple[_FrequencyT, ...] | None = None,
     measure_loudness: bool = False,
 ) -> Report:
+    """Master a track and export one or more versions in a single pass.
+
+    Use the same reference for level and EQ or take them from different
+    tracks. If you already have a ``Profile``, use it in place of a track.
+
+    Parameters
+    ----------
+    target : str, path-like, bytes or binary file
+        The mix to master. Bytes denote a path. A file object must support
+        reading and seeking. Use a path for formats that require FFmpeg.
+    reference : audio input, Profile or list
+        A track in any of the input forms above, a ``Profile``, a path to a
+        ``.mgprofile`` file, or a nonempty list mixing these. Each profile
+        counts as one reference and divides its share among its tracks.
+    results : sequence of Result
+        At least one output, for example ``[mg.pcm24("master.wav")]``.
+        Use distinct paths. Existing files are overwritten.
+    config : Config, optional
+        Processing settings. Profiles must match the sample rate and FFT
+        size. To use a CLI profile, set its rate and ``fft_size="auto"``.
+    preview_target, preview_result : Result, optional
+        Save matching excerpts of the input and master. The loudest window
+        of the master sets the position for both. Matchering prefers
+        the limited master, then the plain one, then the peak-normalized
+        one, regardless of output order. Preview settings control the
+        path, encoding, and dither only.
+    reference_weights_levels : list or tuple of numbers, optional
+        One nonnegative weight per reference, in order. The sum must be
+        finite and positive. Matchering normalizes the weights for you.
+        The default gives each reference an equal share.
+    reference_weights_frequencies : list or tuple of numbers, optional
+        Independent EQ weights with the same rules and default. A track
+        with zero EQ weight can set the level even if its analysis pieces
+        are too short for an FFT.
+    measure_loudness : bool, optional
+        Measure integrated loudness (LUFS) and true peak (dBTP) before
+        mastering and again before encoding each variant. Mono input
+        counts as two identical channels. Off by default.
+
+    Returns
+    -------
+    Report
+        EQ curves, gain changes, limiter activity, and one entry per output.
+
+    Raises
+    ------
+    RuntimeError
+        If ``results`` is empty.
+    ModuleError
+        If an input, profile, or set of weights is invalid, or the audio
+        cannot be processed.
+    ConfigError
+        If an analysis piece is shorter than one FFT window with EQ enabled.
+
+    Examples
+    --------
+    >>> import matchering as mg
+    >>> report = mg.process("mix.wav", "reference.wav", [mg.pcm24("master.wav")])
+
+    Take the level from one track and the tone from another.
+
+    >>> report = mg.process(
+    ...     "mix.wav", ["level.wav", "tone.wav"], [mg.pcm16("single.wav")],
+    ...     reference_weights_levels=[1, 0],
+    ...     reference_weights_frequencies=[0, 1],
+    ...     measure_loudness=True,
+    ... )
+    >>> loudness = report.results[0].loudness
+    """
     if config is None:
         config = Config()
 

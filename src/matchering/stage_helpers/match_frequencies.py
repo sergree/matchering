@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Design and apply separate matching filters for mid and side."""
 
 from time import time
 
@@ -27,6 +27,7 @@ from ..log import Code, ModuleError, debug, warning
 
 
 def average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
+    """Average magnitude spectra over complete, nonoverlapping windows in the selected sections."""
     if loudest_pieces.shape[-1] < fft_size:
         raise ConfigError('Each analysis piece must fit one FFT window. Increase "max_piece_size" or reduce "fft_size"')
     *_, specs = signal.stft(
@@ -76,6 +77,7 @@ def get_fir(
     name: str,
     config: Config,
 ) -> np.ndarray:
+    """Measure the target spectrum and design a matching filter for one channel."""
     spectrum = average_fft(target_loudest_pieces, config.internal_sample_rate, config.fft_size)
     return fir_from_spectrum(spectrum, reference_average_fft, name, config)
 
@@ -86,6 +88,7 @@ def fir_from_spectrum(
     name: str,
     config: Config,
 ) -> np.ndarray:
+    """Design a matching FIR filter from the target and reference magnitude spectra."""
     debug(f"Calculating the {name} FIR for the matching EQ...")
 
     if name == "mid":
@@ -141,6 +144,7 @@ def convolve(
     target_side: np.ndarray,
     side_fir: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Filter mid and side independently and return the stereo mix and filtered mid."""
     debug("Convolving the TARGET audio with calculated FIRs...")
     timer = time()
     result_mid = signal.oaconvolve(target_mid, mid_fir, "same")

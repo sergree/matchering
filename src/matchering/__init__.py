@@ -1,12 +1,10 @@
-"""
-Matchering
-~~~~~~~~~~~~~~~~~~~
+# Copyright (C) 2016-2027 Sergree
+# GPLv3, see LICENSE for more details.
 
-Audio Matching and Mastering Python Library
+"""Master audio by matching the level and tone of a reference track.
 
-:copyright: (C) 2016-2027 Sergree
-:license: GPLv3, see LICENSE for more details.
-
+Start with ``process``. If the whole album shares a reference, use ``analyze``
+once and pass the resulting ``Profile`` to each call.
 """
 
 import importlib.metadata

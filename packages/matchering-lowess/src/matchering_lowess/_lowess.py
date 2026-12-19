@@ -1,58 +1,58 @@
-"""
-Matchering LOWESS
-Copyright (C) 2016-2027 Sergree
+# Matchering LOWESS
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# LOWESS regression adapted from statsmodels
+# https://github.com/statsmodels/statsmodels/blob/v0.15.0/statsmodels/nonparametric/_smoothers_lowess.pyx
+#
+# Copyright (C) 2006, Jonathan E. Taylor
+# All rights reserved.
+#
+# Copyright (c) 2006-2008 Scipy Developers.
+# All rights reserved.
+#
+# Copyright (c) 2009-2018 statsmodels Developers.
+# All rights reserved.
+#
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+#   a. Redistributions of source code must retain the above copyright notice,
+#      this list of conditions and the following disclaimer.
+#   b. Redistributions in binary form must reproduce the above copyright
+#      notice, this list of conditions and the following disclaimer in the
+#      documentation and/or other materials provided with the distribution.
+#   c. Neither the name of statsmodels nor the names of its contributors
+#      may be used to endorse or promote products derived from this software
+#      without specific prior written permission.
+#
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+# AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+# IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+# ARE DISCLAIMED. IN NO EVENT SHALL STATSMODELS OR CONTRIBUTORS BE LIABLE FOR
+# ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+# DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+# SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+# CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+# LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+# OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+# DAMAGE.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-LOWESS regression adapted from statsmodels
-https://github.com/statsmodels/statsmodels/blob/v0.15.0/statsmodels/nonparametric/_smoothers_lowess.pyx
-
-Copyright (C) 2006, Jonathan E. Taylor
-All rights reserved.
-
-Copyright (c) 2006-2008 Scipy Developers.
-All rights reserved.
-
-Copyright (c) 2009-2018 statsmodels Developers.
-All rights reserved.
-
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-  a. Redistributions of source code must retain the above copyright notice,
-     this list of conditions and the following disclaimer.
-  b. Redistributions in binary form must reproduce the above copyright
-     notice, this list of conditions and the following disclaimer in the
-     documentation and/or other materials provided with the distribution.
-  c. Neither the name of statsmodels nor the names of its contributors
-     may be used to endorse or promote products derived from this software
-     without specific prior written permission.
-
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL STATSMODELS OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
-OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
-DAMAGE.
-"""
+"""Local linear regression on an evenly spaced grid."""
 
 from dataclasses import dataclass
 from functools import lru_cache
@@ -218,14 +218,51 @@ def _smooth_blocks(x: np.ndarray, y: np.ndarray, k: int, it: int, delta: float) 
 
 
 def smooth(array: ArrayLike, frac: float, it: int = 0, delta: float = 0.0) -> np.ndarray:
-    """Fit local lines to one curve sampled at equal intervals from 0 to 1.
+    """Smooth an evenly spaced curve with locally weighted linear regression.
 
-    Each fit uses a fraction (frac) of the finite observations, with at
-    least two neighbors when available. The it parameter controls the number
-    of additional robust passes.
-    A positive delta skips nearby fits and interpolates between them.
-    The returned float64 vector omits nonfinite values, keeping the original
-    spacing of the remaining points during the fit.
+    Parameters
+    ----------
+    array : array_like
+        One real value per grid point. The grid spans 0 to 1. NaNs and
+        infinities leave gaps in the grid and drop out of the result.
+    frac : float
+        Fraction of finite samples in each fit, from 0 to 1. Larger
+        fractions smooth over a wider neighborhood. Each fit considers
+        at least two neighbors when available.
+    it : int, optional
+        Number of extra passes that downweight outliers. Defaults to 0.
+    delta : float, optional
+        Distance over which to use linear interpolation between fits,
+        expressed as a fraction of the full grid span. The default, 0,
+        fits every finite point.
+
+    Returns
+    -------
+    ndarray
+        One ``float64`` estimate per finite observation, in input order.
+        A fit with fewer than two effective neighbors keeps the original
+        observation.
+
+    Raises
+    ------
+    TypeError
+        If the array has a nonnumeric, boolean, or complex dtype.
+    ValueError
+        If the input is not one-dimensional or a parameter is out of range.
+
+    Notes
+    -----
+    With ``it=0``, a grid of ``2**k + 1`` finite samples and no gaps can
+    reuse the previous fit's weights for another curve of the same size,
+    neighborhood, and ``delta``. Large fits run in blocks instead.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from matchering_lowess import smooth
+    >>> y = np.array([0., 1., 2., np.nan, 4., 5., 6.])
+    >>> trend = smooth(y, frac=0.8)
+    >>> np.testing.assert_allclose(trend, y[np.isfinite(y)], atol=1e-12)
     """
     if not 0 <= frac <= 1:
         raise ValueError("frac must be between 0 and 1")

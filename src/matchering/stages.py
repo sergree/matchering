@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Match levels and tone, correct the level after EQ, and prepare each master."""
 
 import math
 from collections.abc import Sequence
@@ -249,6 +249,37 @@ def main(
     reference_weights_levels: Sequence[float] | None = None,
     reference_weights_frequencies: Sequence[float] | None = None,
 ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+    """Master stereo arrays in memory at the configured sample rate.
+
+    Parameters
+    ----------
+    target : ndarray of shape (frames, 2)
+        Mix to master, with left and right channels in columns.
+    reference : ndarray or list of ndarray
+        One or more stereo tracks in the same layout. Use ``check`` to
+        prepare inputs that need validation or resampling.
+    config : Config
+        Processing settings for all tracks.
+    need_default : bool, optional
+        Return the limited master. On by default.
+    need_no_limiter : bool, optional
+        Return the plain master, which may exceed full scale.
+    need_no_limiter_normalized : bool, optional
+        Return a peak-normalized master without limiting.
+    reference_weights_levels, reference_weights_frequencies : sequence, optional
+        Relative weights for level and EQ. Each set defaults to equal
+        weights. Supply one nonnegative value per reference and a finite,
+        positive sum.
+
+    Returns
+    -------
+    limited : ndarray or None
+        Limited master if requested.
+    plain : ndarray or None
+        Master before limiting or peak normalization if requested.
+    normalized : ndarray or None
+        Peak-normalized master without limiting if requested.
+    """
     references = [reference] if isinstance(reference, np.ndarray) else reference
     if not references:
         raise ModuleError(Code.ERROR_REFERENCE_IS_MISSING)

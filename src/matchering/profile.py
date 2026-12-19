@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Store reference measurements and weights in a portable JSON profile."""
 
 import json
 import math
@@ -111,6 +111,34 @@ def _snapshot(analysis: ReferenceAnalysis) -> ReferenceAnalysis:
 
 @dataclass(frozen=True, repr=False)
 class Profile:
+    """Reusable analysis of one or more reference tracks.
+
+    Create a profile with ``analyze`` or read one with ``Profile.load``.
+    Pass it directly to ``process`` as a reference. A profile stores no
+    audio, so the original tracks can stay on the shelf.
+
+    Attributes
+    ----------
+    analyses : tuple of ReferenceAnalysis
+        Level measurements and read-only mid and side spectra per track.
+    reference_weights_levels : tuple or None
+        Original level weights, or ``None`` for equal weights.
+    reference_weights_frequencies : tuple or None
+        Original EQ weights, or ``None`` for equal weights. Both sets
+        are normalized only when used.
+    internal_sample_rate : int
+        Analysis rate in Hz. Must match the processing rate.
+    fft_size : int
+        FFT window length in samples. Must match the processing window.
+    max_piece_size : float
+        Upper bound on the analysis piece length in frames.
+    threshold : float
+        Linear peak threshold used during analysis.
+    matchering_version : str
+        Version that created the profile. File compatibility depends on
+        the profile format version.
+    """
+
     analyses: tuple[ReferenceAnalysis, ...]
     reference_weights_levels: tuple[float, ...] | None
     reference_weights_frequencies: tuple[float, ...] | None
@@ -121,6 +149,7 @@ class Profile:
     matchering_version: str
 
     def __post_init__(self) -> None:
+        """Validate the analysis and keep a read-only copy of each spectrum."""
         try:
             if not isinstance(self.matchering_version, str):
                 raise ValueError("matchering_version must be a string")
@@ -146,11 +175,17 @@ class Profile:
         object.__setattr__(self, "reference_weights_frequencies", frequencies)
 
     def __repr__(self) -> str:
+        """Summarize the reference count, sample rate, and FFT size."""
         count = len(self.analyses)
         unit = "reference" if count == 1 else "references"
         return f"{type(self).__name__}({count} {unit}, {self.internal_sample_rate} Hz, fft_size={self.fft_size})"
 
     def save(self, file: str | os.PathLike[str]) -> None:
+        """Write the profile as UTF-8 JSON, replacing any existing file.
+
+        The path must end in ``.mgprofile`` or this raises ``ValueError``.
+        Missing parent directories are created automatically.
+        """
         if not os.fsdecode(file).lower().endswith(PROFILE_EXTENSION):
             raise ValueError(f"Cannot save the profile to '{file}': the file name must end with {PROFILE_EXTENSION}")
         folder = os.path.dirname(os.fsdecode(file))
@@ -181,6 +216,12 @@ class Profile:
 
     @classmethod
     def load(cls, file: str | os.PathLike[str] | bytes) -> Self:
+        """Read a profile from a file and validate its measurements.
+
+        Raise ``ModuleError`` (4107) if the file is missing, invalid, or uses
+        an unsupported format version. ``process`` checks the sample rate and
+        FFT size separately (4108).
+        """
         try:
             if isinstance(file, bytes):
                 file = _decode_path(file)

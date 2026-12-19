@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Measure integrated loudness and estimate true peak in blocks."""
 
 import cmath
 import math
@@ -66,7 +66,7 @@ def __response(numerator: list[float], denominator: list[float], rate: int, freq
 
 
 def k_weighting(sample_rate: int) -> tuple[list[float], list[float], list[float], list[float]]:
-    """The shelf and the high pass of the K-weighting filter, each as (b, a)."""
+    """Return shelf and high-pass coefficients in the order ``b1, a1, b2, a2``."""
     shelf_b, shelf_a = SHELF_48K
     high_pass_b, high_pass_a = HIGH_PASS_48K
     if sample_rate == REFERENCE_RATE:
@@ -101,9 +101,10 @@ def _sample_rate(rate: int | np.integer) -> int:
 
 
 def integrated_lufs(array: np.ndarray, sample_rate: int | np.integer) -> float | None:
-    """Loudness over 400 ms gating blocks with the two gates of ITU-R BS.1770.
+    """Measure integrated loudness using both ITU-R BS.1770 gates.
 
-    None when the track is shorter than one block or too quiet for the absolute gate.
+    Return ``None`` if the track is shorter than one 400 ms block or
+    no block passes the absolute gate.
     """
     sample_rate = _sample_rate(sample_rate)
     if array.ndim == 1:
@@ -171,7 +172,10 @@ def _peak_phases(dtype: np.dtype) -> list[np.ndarray]:
 
 
 def true_peak_db(array: np.ndarray, sample_rate: int | np.integer) -> float | None:
-    """The loudest sample of the track oversampled 4 times. None for digital silence."""
+    """Estimate true peak in dBTP by oversampling fourfold.
+
+    Return ``None`` for empty input or digital silence.
+    """
     sample_rate = _sample_rate(sample_rate)
     if not array.size:
         return None
