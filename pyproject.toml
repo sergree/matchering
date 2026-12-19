@@ -89,12 +89,18 @@ src = [".", "src", "packages/matchering-resampler/src", "packages/matchering-low
 select = [
     "E", "W", "F", "I", "B", "C4", "UP", "SIM", "TC", "RUF",
     "FURB", "PIE", "PGH", "PERF", "FLY", "FA", "ICN", "YTT",
-    # "D",  # Enable when the public API docstrings are in place.
+    "D",
 ]
 ignore = ["E501"]
 
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+"examples/**" = ["D"]
+"tools/**" = ["D"]
+"**/tests/**" = ["D"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -23,6 +23,8 @@ from types import ModuleType
 import pytest
 
 import matchering
+import matchering_lowess
+import matchering_resampler
 from matchering import (
     Code,
     Config,
@@ -271,6 +273,12 @@ def test_public_names_are_unchanged() -> None:
         if not name.startswith("_") and not isinstance(value, ModuleType)
     ]
     assert sorted(names) == PUBLIC_NAMES
+
+
+def test_standalone_packages_export_documented_functions() -> None:
+    # Ruff skips D103 in private modules, even for functions re-exported at the package root
+    assert matchering_lowess.smooth.__doc__
+    assert matchering_resampler.resample.__doc__
 
 
 def test_version_is_available() -> None:

@@ -1,13 +1,7 @@
-"""
-Matchering Stages
-~~~~~~~~~~~~~~~~~~~~~
+# Copyright (C) 2016-2027 Sergree
+# GPLv3, see LICENSE for more details.
 
-Internal Matchering processing stage helpers.
-
-:copyright: (C) 2016-2027 Sergree
-:license: GPLv3, see LICENSE for more details.
-
-"""
+"""Level analysis and mid/side EQ for the mastering stages."""
 
 from .match_frequencies import convolve, get_fir
 from .match_levels import (

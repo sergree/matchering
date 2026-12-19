@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Command-line mastering and reference profile creation."""
 
 from __future__ import annotations
 
@@ -65,6 +65,7 @@ DITHER_NOTE = "Dither applies only to 16-bit and 24-bit PCM. Skipping it for thi
 
 
 def sample_rate(text: str) -> int | Literal["auto"]:
+    """Parse a supported rate in Hz or the per-track ``auto`` setting."""
     if text == "auto":
         return "auto"
     if text.isdigit() and int(text) in SAMPLE_RATES:
@@ -73,6 +74,7 @@ def sample_rate(text: str) -> int | Literal["auto"]:
 
 
 def add_weights(parser: argparse.ArgumentParser) -> None:
+    """Register separate weights for level and EQ matching."""
     parser.add_argument(
         "--weights-levels",
         metavar="70,30",
@@ -86,16 +88,19 @@ def add_weights(parser: argparse.ArgumentParser) -> None:
 
 
 def add_console_options(parser: argparse.ArgumentParser) -> None:
+    """Add the display options shared by both commands."""
     parser.add_argument("-q", "--quiet", action="store_true", help="show errors only")
     parser.add_argument("-v", "--verbose", action="store_true", help="show the full log and tracebacks")
     parser.add_argument("--no-color", action="store_true", help="disable color")
 
 
 def add_log(parser: argparse.ArgumentParser) -> None:
+    """Add the option to append diagnostics to a file."""
     parser.add_argument("--log", metavar="FILE", help="append the full log to FILE")
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the parser for single-track and batch mastering."""
     parser = argparse.ArgumentParser(
         prog="matchering",
         description="Master a track or a folder of tracks using a reference.",
@@ -183,6 +188,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def build_profile_parser() -> argparse.ArgumentParser:
+    """Build the parser for ``matchering profile``."""
     parser = argparse.ArgumentParser(
         prog="matchering profile",
         description="Create a reusable profile from one or more reference tracks.",
@@ -206,6 +212,7 @@ def build_profile_parser() -> argparse.ArgumentParser:
 
 
 def config_of(args: argparse.Namespace, sample_rate: int | None = None) -> Config:
+    """Apply CLI overrides and choose the FFT size for the requested rate."""
     settings: dict[str, Any] = {}
     if sample_rate is not None:
         settings.update(internal_sample_rate=sample_rate, fft_size="auto")
@@ -226,6 +233,7 @@ def master(
     measure: bool,
 ) -> Report:
     # Each run owns a private directory on the same filesystem as its outputs
+    """Render a track in a private directory before publishing its outputs."""
     folder = track.results[0].path.parent
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".matchering-") as directory:
@@ -257,7 +265,7 @@ def master(
 
 
 def final_report(report: Report, track: Track) -> dict[str, Any]:
-    """The report with the names of the published files instead of the private temporary ones."""
+    """Replace temporary names with published output paths in a copy of the report."""
     data = report.to_dict()
     names = {output.path.name: str(output.path) for output in track.outputs}
     for item in data["results"]:
@@ -266,6 +274,7 @@ def final_report(report: Report, track: Track) -> dict[str, Any]:
 
 
 def report_document(args: argparse.Namespace, config: Config, references: References, tracks: list[dict]) -> dict:
+    """Assemble one versioned report for the entire run, including failed tracks."""
     extension = output_extension(args)
     return {
         "format_version": REPORT_FORMAT_VERSION,
@@ -286,6 +295,7 @@ def report_document(args: argparse.Namespace, config: Config, references: Refere
 
 
 def write_report(path: Path, document: dict) -> None:
+    """Write a UTF-8 report and reject non-finite JSON numbers."""
     with open(path, "w", encoding="utf-8", newline="\n") as stream:
         json.dump(document, stream, indent=2, allow_nan=False)
         stream.write("\n")
@@ -293,6 +303,8 @@ def write_report(path: Path, document: dict) -> None:
 
 @dataclass
 class TrackOutcome:
+    """Status and diagnostics for one track, including any partial results."""
+
     status: Literal["ok", "skipped", "error"]
     config: Config | None = None
     warnings: list[int] = field(default_factory=list)
@@ -300,6 +312,7 @@ class TrackOutcome:
     report: Report | None = None
 
     def to_dict(self, track: Track) -> dict[str, Any]:
+        """Combine the outcome with planned paths for the JSON report."""
         entry: dict[str, Any] = {
             "target": str(track.target),
             "outputs": [str(output.path) for output in track.outputs],
@@ -326,6 +339,7 @@ def run_track(
     index: int,
     total: int,
 ) -> TrackOutcome:
+    """Process or skip one track, recording failures so a batch can continue."""
     if folder:
         state = state_of(track, args.force)
         if state == "skip":
@@ -374,6 +388,7 @@ def run(
     folder: bool,
     config: Config,
 ) -> int:
+    """Run the queue and preserve completed report entries on interruption."""
     counts: Counter[str] = Counter()
     started = time.monotonic()
     entries: list[dict[str, Any]] = []
@@ -415,6 +430,7 @@ def run(
 
 
 def profile_command(argv: Sequence[str], stream: TextIO, live: bool) -> int:
+    """Validate paths and build a reusable profile from the supplied tracks."""
     args = build_profile_parser().parse_args(argv)
     args.preview = False
     ui = Interface(args, stream, live)
@@ -469,6 +485,7 @@ def profile_command(argv: Sequence[str], stream: TextIO, live: bool) -> int:
 
 
 def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: bool | None = None) -> int:
+    """Run the mastering or profile command and return its exit status."""
     argv = list(sys.argv[1:]) if argv is None else list(argv)
     if argv and argv[0] == "profile":
         stream = sys.stderr if stream is None else stream

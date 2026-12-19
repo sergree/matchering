@@ -1,20 +1,20 @@
-"""
-Matchering - Audio Matching and Mastering Python Library
-Copyright (C) 2016-2027 Sergree
+# Matchering - Audio Matching and Mastering Python Library
+# Copyright (C) 2016-2027 Sergree
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""
+"""Match levels using the louder sections of the mono mix."""
 
 from dataclasses import dataclass, field
 
@@ -29,6 +29,8 @@ from .match_frequencies import average_fft
 
 @dataclass(frozen=True, eq=False)
 class ReferenceAnalysis:
+    """Level compensation, matching RMS, and average spectra for one reference."""
+
     final_amplitude_coefficient: float
     match_rms: float
     mid_average_fft: np.ndarray = field(repr=False)
@@ -36,6 +38,7 @@ class ReferenceAnalysis:
 
 
 def normalize_reference(reference: np.ndarray, config: Config) -> tuple[np.ndarray, float]:
+    """Boost a quiet reference and return the signal and the gain that undoes the boost."""
     debug("Normalizing the REFERENCE...")
 
     reference, final_amplitude_coefficient = normalize(
@@ -54,6 +57,7 @@ def normalize_reference(reference: np.ndarray, config: Config) -> tuple[np.ndarr
 
 
 def analyze_reference(reference: np.ndarray, name: str, config: Config) -> ReferenceAnalysis:
+    """Measure a stereo reference for reuse in a profile."""
     normalized, final_amplitude_coefficient = normalize_reference(reference, config)
     del reference
 
@@ -64,11 +68,13 @@ def analyze_reference(reference: np.ndarray, name: str, config: Config) -> Refer
 
 def reference_pieces(normalized: np.ndarray, name: str, config: Config) -> tuple[float, np.ndarray, np.ndarray]:
     # Release the full mid and side channels before computing either spectrum
+    """Return the matching RMS and the selected mid and side sections."""
     _, _, loud_mid, loud_side, match_rms, *_ = analyze_levels(normalized, name, config)
     return match_rms, loud_mid, loud_side
 
 
 def measure_reference(normalized: np.ndarray, name: str, config: Config) -> tuple[float, np.ndarray, np.ndarray]:
+    """Return the matching RMS and average mid and side spectra after normalization."""
     match_rms, loud_mid, loud_side = reference_pieces(normalized, name, config)
     del normalized
     return (
@@ -93,6 +99,7 @@ def __calculate_piece_sizes(
 
 def get_lpis_and_match_rms(rmses: np.ndarray, average_rms: float) -> tuple[tuple[np.ndarray, ...], float]:
     # For identical pieces the RMS of their levels can round just above every level
+    """Select sections at or above the average level and return their indices and combined RMS."""
     loudest_piece_idxs = np.where(rmses >= min(average_rms, rmses.max()))
 
     loudest_rmses = rmses[loudest_piece_idxs]
@@ -126,6 +133,7 @@ def __extract_loudest_pieces(
 def get_average_rms(
     array: np.ndarray, piece_size: int, divisions: int, name: str
 ) -> tuple[np.ndarray, np.ndarray, float]:
+    """Return the sections, their individual RMS values, and the RMS of those values."""
     name = name.upper()
     unfolded_array = unfold(array, piece_size, divisions)
 
@@ -151,6 +159,7 @@ def get_rms_c_and_amplify_pair(
     name: str,
     in_place: bool = False,
 ) -> tuple[float, np.ndarray, np.ndarray]:
+    """Apply one RMS correction to both arrays and return the gain followed by the arrays."""
     name = name.upper()
     rms_coefficient = __calculate_rms_coefficient(array_main_match_rms, reference_match_rms, epsilon)
 
@@ -168,6 +177,11 @@ def get_rms_c_and_amplify_pair(
 def analyze_levels(
     array: np.ndarray, name: str, config: Config
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, int, int]:
+    """Select loud sections by the RMS of the mono mix.
+
+    Return the full mid and side signals, their selected sections,
+    the matching RMS, the number of sections, and their length in frames.
+    """
     name = name.upper()
     debug(f"Calculating mid and side channels of the {name}...")
     mid, side = lr_to_ms(array)

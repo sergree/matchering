@@ -1,12 +1,6 @@
-"""
-Matchering Hyrax Limiter
-~~~~~~~~~~~~~~~~~~~~~
+# Copyright (C) 2016-2027 Sergree
+# GPLv3, see LICENSE for more details.
 
-Internal Matchering brickwall limiter based on the use of time constant and Butterworth filters with sliding Windows.
-
-:copyright: (C) 2016-2027 Sergree
-:license: GPLv3, see LICENSE for more details.
-
-"""
+"""Hyrax, the stereo peak limiter used by Matchering."""
 
 from .hyrax import limit
