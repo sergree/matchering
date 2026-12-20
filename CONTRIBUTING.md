@@ -32,6 +32,25 @@ uv run pytest
 
 `pytest` skips the FFmpeg tests unless `ffmpeg` is on your `PATH`. To run just those tests, use `uv run pytest -m ffmpeg`.
 
+## Preview the documentation
+
+The guides live in `docs/`. Edit Python docstrings to update the API reference. The message tables come from the library. Sphinx downloads and caches the link indexes for Python and NumPy.
+
+To preview changes with live reload, use Python 3.12 or later and run this from the repository root.
+
+```sh
+uv run --locked --group docs sphinx-autobuild --open-browser --watch src --watch packages docs build/docs
+```
+
+The Documentation workflow builds the site and runs the Python examples on synthetic audio. To repeat the checks locally, run both commands.
+
+```sh
+uv run --locked --group docs sphinx-build -nW -d build/doctrees docs build/site/docs
+uv run --locked --group docs sphinx-build -W -b doctest -d build/doctrees docs build/doctest
+```
+
+On a pull request or a push to `develop`, download the `site-preview` artifact from the workflow run, extract it and open `docs/index.html`. Only a push to `master` can publish the site to GitHub Pages. Keep generated files out of Git.
+
 ## Check the audio
 
 If you change audio processing, compare your output with Matchering 2.0.6 using the [audio regression tests](tools/regress/README.md). You'll need FFmpeg. The first run may download Python packages.

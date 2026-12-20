@@ -17,9 +17,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 # Checks the archives before anybody publishes them: one wheel and one sdist,
-# both carrying the version of pyproject.toml (or the one given with --version)
-# and the same metadata, README included, equal to the README file of the
-# checkout. --citation also requires the top-level version of CITATION.cff to
+# both containing py.typed and the same metadata. The version must match
+# pyproject.toml and --version if given. The README must match the one in
+# the checkout. --citation also requires the top-level version of CITATION.cff to
 # be the same. Prints the metadata and the hashes, so a release can be looked
 # at before the upload is approved. Exit code 1 on any miss.
 # Needs PyYAML from the dev group.
@@ -70,18 +70,24 @@ def archives(dist: Path) -> tuple[Path, Path]:
     return dist / wheels[0], dist / sdists[0]
 
 
-def wheel_metadata(wheel: Path, stem: str) -> str:
+def wheel_metadata(wheel: Path, stem: str, module: str) -> str:
     member = f"{stem}.dist-info/METADATA"
+    marker = f"{module}/py.typed"
     with zipfile.ZipFile(wheel) as archive:
+        if marker not in archive.namelist():
+            raise CheckError(f"{wheel.name}: no {marker}")
         try:
             return archive.read(member).decode("utf-8")
         except KeyError:
             raise CheckError(f"{wheel.name}: no {member}") from None
 
 
-def sdist_metadata(sdist: Path, stem: str) -> str:
+def sdist_metadata(sdist: Path, stem: str, module: str) -> str:
     member = f"{stem}/PKG-INFO"
+    marker = f"{stem}/src/{module}/py.typed"
     with tarfile.open(sdist) as archive:
+        if not any(item.name == marker and item.isfile() for item in archive):
+            raise CheckError(f"{sdist.name}: no {marker}")
         try:
             content = archive.extractfile(member)
         except KeyError:
@@ -152,13 +158,14 @@ def main() -> int:
             if citation != version:
                 raise CheckError(f"CITATION.cff says {citation}, {version} was expected")
         wheel, sdist = archives(args.dist)
-        stem = f"{args.package.replace('-', '_')}-{version}"
+        module = args.package.replace("-", "_")
+        stem = f"{module}-{version}"
         if wheel.name != f"{stem}-py3-none-any.whl":
             raise CheckError(f"{wheel.name}: {version} was expected for {args.package} (py3-none-any)")
         if sdist.name != f"{stem}.tar.gz":
             raise CheckError(f"{sdist.name}: {version} was expected for {args.package}")
-        wheel_text = checked(wheel_metadata(wheel, stem), wheel.name, args.package, version)
-        if wheel_text != checked(sdist_metadata(sdist, stem), sdist.name, args.package, version):
+        wheel_text = checked(wheel_metadata(wheel, stem, module), wheel.name, args.package, version)
+        if wheel_text != checked(sdist_metadata(sdist, stem, module), sdist.name, args.package, version):
             raise CheckError("the wheel and the sdist carry different metadata")
         readme = readme_text(root, project)
         if readme is not None and wheel_text.partition("\n\n")[2].rstrip("\n") != readme.rstrip("\n"):
