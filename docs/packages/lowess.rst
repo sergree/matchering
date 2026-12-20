@@ -3,7 +3,9 @@ Matchering LOWESS
 
 Version |lowess-version|. Fit a smooth trend to evenly spaced samples with
 NumPy and SciPy. Matchering uses it on a logarithmic frequency grid to
-smooth the mid and side EQ curves.
+smooth the mid and side EQ curves. To adjust the smoothing when mastering,
+see ``lowess_frac``, ``lowess_it`` and ``lowess_delta`` in
+:class:`~matchering.Config`.
 
 .. code-block:: shell
 

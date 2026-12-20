@@ -6,7 +6,7 @@ extension of the output file selects the format.
 
 .. code-block:: shell
 
-   matchering mix.wav reference.wav master.wav
+   matchering mix.wav reference.wav demo.wav
 
 Replace ``matchering`` with ``uvx matchering`` to run without a permanent
 installation. If you have the library in a Python environment, you can
@@ -17,9 +17,9 @@ Folders
 
 .. code-block:: shell
 
-   matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview
+   matchering mixes/ reference.wav batch/ --recursive -b 16 -b 24 --preview
 
-For ``mixes/disc1/song.wav`` this writes three files under ``masters/disc1/``.
+For ``mixes/disc1/song.wav`` this writes three files under ``batch/disc1/``.
 You get ``song.16.wav``, ``song.24.wav`` and ``song.preview.wav``.
 Keep the output folder separate from the input folder.
 
@@ -72,12 +72,12 @@ Output
 
 .. option:: --report FILE
 
-   Measure integrated loudness and true peak. Write one :doc:`JSON report
-   <api/reports>` for the run, including failed and skipped tracks.
+   Measure integrated loudness and true peak. Write one :ref:`JSON report
+   <cli-reports>` for the run, including failed and skipped tracks.
 
 .. option:: --dither, --no-dither
 
-   Enable or disable :doc:`TPDF dither <export>`. On by default for
+   Enable or disable :ref:`TPDF dither <dither>`. On by default for
    16-bit and 24-bit PCM masters. CLI previews use no dither.
 
 .. option:: --no-limiter
@@ -109,8 +109,8 @@ Creating a profile
 
 .. code-block:: shell
 
-   matchering profile a.wav b.wav -o album.mgprofile --weights-levels 70,30
-   matchering mix.wav album.mgprofile master.wav
+   matchering profile a.wav b.wav -o blend.mgprofile --weights-levels 70,30
+   matchering mix.wav blend.mgprofile blended.wav
 
 Pass one or more **audio files** after ``profile``. The required
 ``-o FILE`` (or ``--output FILE``) must end in ``.mgprofile``. Both weight

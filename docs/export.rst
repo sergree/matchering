@@ -37,6 +37,9 @@ or pass a specific rate in Hz. Both inputs are converted to the processing
 rate as needed. Upsampling cannot recover missing high frequencies and
 can change the upper end of the EQ curve.
 
+For EQ, Matchering analyzes short windows of audio. The FFT size is the
+number of samples in each window. The CLI picks it for you.
+
 .. list-table::
    :header-rows: 1
 
@@ -58,6 +61,8 @@ Budget memory for both tracks. In a Windows benchmark at 96 kHz, mastering
 15 minutes took about 20 seconds. Peak memory was 6.67 GiB without a
 preview and 7.96 GiB with one. Your session may differ.
 
+.. _dither:
+
 Dither
 ------
 
@@ -75,11 +80,11 @@ To disable dither for a comparison, use ``--no-dither`` or ``dither=False``.
 
 .. code-block:: shell
 
-   matchering mix.wav reference.wav master.wav --no-dither
+   matchering mix.wav reference.wav no-dither.wav --no-dither
 
 .. testcode::
 
    import matchering as mg
 
-   output = mg.pcm16("master.wav", dither=False)
+   output = mg.pcm16("no-dither-python.wav", dither=False)
    report = mg.process("mix.wav", "reference.wav", [output])

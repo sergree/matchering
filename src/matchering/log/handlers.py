@@ -80,6 +80,9 @@ def set_handlers(
 
     >>> import matchering as mg
     >>> mg.log(info_handler=print, warning_handler=print, show_codes=True)
+
+    After your last call to ``mg.process()``, turn logging off again.
+
     >>> mg.log()
     """
     global _defaults

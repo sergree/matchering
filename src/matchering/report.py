@@ -149,7 +149,7 @@ class Report:
     --------
     >>> import json
     >>> import matchering as mg
-    >>> report = mg.process("mix.wav", "reference.wav", [mg.pcm16("master.wav")])
+    >>> report = mg.process("mix.wav", "reference.wav", [mg.pcm16("for-json.wav")])
     >>> report.results[0].subtype
     'PCM_16'
     >>> text = json.dumps(report.to_dict(), allow_nan=False)

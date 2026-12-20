@@ -26,7 +26,7 @@ to decide what to do next.
    import matchering as mg
 
    try:
-       mg.process("mix.wav", "reference.wav", [mg.pcm16("master.wav")])
+       mg.process("mix.wav", "reference.wav", [mg.pcm16("checked.wav")])
    except mg.ModuleError as error:
        print(error)
 

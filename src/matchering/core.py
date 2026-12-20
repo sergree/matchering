@@ -203,8 +203,8 @@ def analyze(
     --------
     >>> import matchering as mg
     >>> profile = mg.analyze(["a.wav", "b.wav"], reference_weights_levels=[70, 30])
-    >>> profile.save("album.mgprofile")
-    >>> report = mg.process("mix.wav", profile, [mg.pcm24("track-01.wav")])
+    >>> profile.save("duo.mgprofile")
+    >>> report = mg.process("mix.wav", profile, [mg.pcm24("duo.wav")])
     """
     if config is None:
         config = Config()
@@ -308,7 +308,7 @@ def process(
     Examples
     --------
     >>> import matchering as mg
-    >>> report = mg.process("mix.wav", "reference.wav", [mg.pcm24("master.wav")])
+    >>> report = mg.process("mix.wav", "reference.wav", [mg.pcm24("release.wav")])
 
     Take the level from one track and the tone from another.
 
