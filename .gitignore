@@ -25,5 +25,8 @@ desktop.ini
 *.mat
 *.mat5
 
+# Output from the Python examples
+/masters/
+
 # audio of the regression stand, written by tools/regress/synthetic.py
 .regress-audio/

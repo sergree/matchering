@@ -27,11 +27,35 @@ Run `uvx matchering --help` for all options. To install the `matchering` command
 
 Format support depends on your version of libsndfile. [FFmpeg](https://www.ffmpeg.org/download.html) can decode additional input formats.
 
+## Python
+
+Install Matchering with `python -m pip install matchering`. Run this in the folder with your mix and reference to export 16-bit and 24-bit WAVs in one pass.
+
+Choose fresh names for both masters. The Python API overwrites existing files.
+
+```python
+import matchering as mg
+
+mg.log(print)
+
+report = mg.process(
+    target="mix.wav",
+    reference="reference.wav",
+    results=[
+        mg.pcm16("master-16.wav"),
+        mg.pcm24("master-24.wav"),
+    ],
+)
+```
+
+`mg.log(print)` shows progress, warnings and debug messages. Leave it out for a quiet run.
+
+[More Python examples](examples/) cover album mastering, multiple references, export formats and EQ comparisons.
+
 In progress...
 
 TODO: Update:
 
-- Examples
 - DOCKER.md
 - PRESS.md
 - SUPPORTERS.md

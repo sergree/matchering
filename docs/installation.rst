@@ -8,12 +8,13 @@ Run once
 --------
 
 With `uv <https://docs.astral.sh/uv/getting-started/installation/>`_
-installed, try the command in an isolated environment.
+installed, check the version in an isolated environment.
 
 .. code-block:: shell
 
    uvx matchering --version
-   uvx matchering mix.wav reference.wav master.wav
+
+Follow the :doc:`quick start <index>` to master your first track.
 
 Install the command
 -------------------

@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Masters now include a short credit in formats that support comments.
 - The source code now lives in `src/`. Builds use `uv_build` and `pyproject.toml` in place of `setup.py`, `requirements.txt`, and `MANIFEST.in`.
 - Package metadata now identifies the license as `GPL-3.0-or-later` using SPDX.
+- Reworked the [Python examples](examples/) into four scripts for exporting masters and previews, processing an album, blending references and comparing EQ strengths. Each script writes to its own folder.
 
 ### Removed
 

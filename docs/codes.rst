@@ -11,8 +11,11 @@ To print progress and warnings with their codes, set up
    mg.log(info_handler=print, warning_handler=print, show_codes=True)
 
 A :exc:`~matchering.ModuleError` always starts with a four-digit code.
-In the CLI, look for warning and error codes in the :doc:`JSON report
-<api/reports>`.
+In the CLI, look for warning and error codes in the :ref:`JSON report
+<cli-reports>`.
+
+The CLI and Python API process audio locally. They skip codes 2001
+(uploading) and 2002 (queued).
 
 .. autoclass:: matchering.Code
 
@@ -21,7 +24,7 @@ Troubleshooting
 
 **3005**
    The mix has very little stereo information. If the sides sound noisy,
-   try ``--eq-strength 0.5``. See :ref:`stereo-width`.
+   try ``--eq-strength 0.5``. See :ref:`how stereo width works <stereo-width>`.
 
 **4001 or 4101**
    Check that the file exists, opens in a player and contains an audio

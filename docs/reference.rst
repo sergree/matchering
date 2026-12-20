@@ -2,8 +2,8 @@ Choosing a reference
 ====================
 
 Pick a finished track that sounds the way you want your mix to sound.
-Start with the busiest 20 seconds of each track. If one is a wall of guitars
-and the other is mostly vocal and piano, keep looking.
+Listen to the busiest 20 seconds of each track. If one is a wall of
+guitars and the other is mostly vocal and piano, keep looking.
 
 What makes a good match?
 ------------------------
@@ -19,26 +19,29 @@ What makes a good match?
     spectrum. Compare whole tracks with similar dynamics.
 
 **Check the sides.**
-    A wide chorus can be a great reference for a wide mix. On a nearly
-    mono recording, the same reference may bring up background noise.
-    See :ref:`stereo-width`.
+    To keep a stereo mix wide, start with a stereo reference. With a single
+    mono reference, full EQ strength collapses the stereo image to mono.
+    A wide reference can bring up background noise in a nearly mono mix.
+    See :ref:`how stereo width works <stereo-width>`.
 
 A quick listening test
 ----------------------
 
 Try two references separately. Keep the mix and export settings the same.
+If you used ``uvx`` in the quick start, run ``uvx matchering`` here too.
 
 .. code-block:: shell
 
    matchering mix.wav warm.wav warm-master.wav --preview
    matchering mix.wav bright.wav bright-master.wav --preview
 
-The previews are handy for a first listen. Matchering picks the loudest
-window of each master, so the two excerpts can start at different times.
-For a closer comparison, line up the full masters in your DAW and match
-their playback levels.
+Listen to ``warm-master.preview.wav`` and ``bright-master.preview.wav``.
+Matchering picks the loudest part of each master, so the two excerpts
+can start at different times.
+For a closer comparison, line up the full masters in your digital audio
+workstation (DAW) and match their playback levels.
 
-Like the bass balance of one and the loudness of the other?
+Like the tone of one and the loudness of the other?
 :ref:`Use separate references for level and EQ <two-references>`.
 
 Even in `Benn Jordan's blind test <https://www.youtube.com/watch?v=wZRV2H4PK0Q>`_,

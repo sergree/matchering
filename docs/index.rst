@@ -1,9 +1,13 @@
 Master your first track
 =======================
 
-Give Matchering your **mix** and a **reference** track. It adjusts the level,
-tone and stereo width of your mix, then writes a new master. Both files stay
-on your machine.
+Start with two tracks. Your **mix** is the one you want to master. Your
+:doc:`reference <reference>` is a finished track with the sound you're after.
+Matchering uses it to adjust the level, tone and stereo width of your mix.
+Both tracks stay on your machine.
+
+Choose the command line or Python. In either example, replace ``mix.wav``
+and ``reference.wav`` with your own filenames.
 
 .. toctree::
    :hidden:
@@ -49,16 +53,20 @@ on your machine.
 From the command line
 ---------------------
 
-With `uv <https://docs.astral.sh/uv/>`_ installed, open a terminal in the
-folder containing ``mix.wav`` and ``reference.wav``.
+With `uv <https://docs.astral.sh/uv/getting-started/installation/>`_ installed,
+open a terminal in the folder with your tracks.
 
 .. code-block:: shell
 
    uvx matchering mix.wav reference.wav master.wav
 
-That's it. Open ``master.wav``. The defaults are 44.1 kHz, 16-bit PCM,
-limiting and dither. See :doc:`installation` for setup options or browse
-:doc:`the full list of flags <cli>`.
+Your master is in ``master.wav``. By default you get a 44.1 kHz, 16-bit
+WAV with limiting and :ref:`dither <dither>`. If ``master.wav`` already exists,
+the command stops. Pick a fresh name to keep both versions.
+
+To keep using ``uvx`` in the rest of these guides, replace ``matchering``
+with ``uvx matchering``. You can also :doc:`install the command <installation>`
+or browse :doc:`the full list of flags <cli>`.
 
 From Python
 -----------
@@ -69,25 +77,49 @@ Install Matchering in your Python environment.
 
    python -m pip install matchering
 
-Run this in the folder with your tracks.
+Run this in the folder with your tracks. Choose fresh names for both
+masters. The Python API **overwrites existing files**.
 
 .. testcode::
 
    import matchering as mg
 
-   report = mg.process("mix.wav", "reference.wav", [mg.pcm24("master-24.wav")])
+   mg.log(print)
 
-The result is a 24-bit WAV. The :class:`~matchering.Report` tells you what
-changed. The CLI protects existing masters by default. In Python,
-:func:`~matchering.process` **overwrites output paths**, so give each output
-a fresh name.
+   report = mg.process(
+       target="mix.wav",
+       reference="reference.wav",
+       results=[
+           mg.pcm16("master-16.wav"),
+           mg.pcm24("master-24.wav"),
+       ],
+   )
+
+.. testoutput::
+   :hide:
+
+   ...Loading and analysis...
+   ...master-16.wav...
+   ...master-24.wav...
+   The task is completed
+
+.. testcleanup::
+
+   mg.log()
+
+Matchering writes a 16-bit WAV and a 24-bit WAV in one pass.
+The :class:`~matchering.Report` has one entry per file in ``report.results``.
+
+``mg.log(print)`` shows progress, warnings and debug messages. Leave it out
+for a quiet run, or call ``mg.log()`` to turn logging off again.
 
 What to listen for
 ------------------
 
-Turn down the louder version until the two sound equally loud. Switch
-between them on the same chorus. Does the kick still land? Is the vocal
-where you want it? Louder tends to win when you let it.
+Compare your original mix with one of the masters. Play the same chorus
+in both and turn down the louder version until they sound equally loud.
+Does the kick still land? Is the vocal where you want it? Louder tends
+to win when you let it.
 
 If the balance feels off, try :doc:`a different reference <reference>`.
 If you like the sound, :doc:`use it across an album <recipes>`.

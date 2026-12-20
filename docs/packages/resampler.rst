@@ -9,7 +9,8 @@ sample rate with NumPy. The filter design follows
 
    python -m pip install matchering-resampler
 
-Already using Matchering? You have the resampler.
+Matchering includes this package. :func:`~matchering.process` resamples
+both inputs as needed. Use ``resample`` directly to convert a NumPy array.
 
 A stereo example
 ----------------
