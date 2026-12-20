@@ -72,6 +72,16 @@ dev = [
     "ty>=1.4.0",
     "pyloudnorm>=0.2.0",
 ]
+docs = [
+    "furo>=2025.12.19",
+    "numpydoc>=1.11",
+    "sphinx>=9.1,<10",
+    "sphinx-autobuild>=2024.10.3",
+    "sphinx-copybutton>=0.5.2",
+]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.12" }
 
 [tool.uv.workspace]
 members = ["packages/*"]

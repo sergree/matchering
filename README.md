@@ -33,7 +33,6 @@ TODO: Update:
 
 - Examples
 - DOCKER.md
-- LOG_CODES.md (move to the docs)
 - PRESS.md
 - SUPPORTERS.md
 - Landing page

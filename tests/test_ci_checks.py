@@ -58,6 +58,7 @@ def make_release(
     sdist_summary: str = SUMMARY,
     readme: str | None = None,
     package: str = "matchering",
+    omit_marker_in: str | None = None,
 ) -> Path:
     stem = package.replace("-", "_")
     metadata = METADATA.replace("Name: matchering", f"Name: {package}")
@@ -71,11 +72,15 @@ def make_release(
     with zipfile.ZipFile(dist / f"{stem}-{wheel}-py3-none-any.whl", "w") as archive:
         archive.writestr(f"{stem}-{wheel}.dist-info/METADATA", metadata.format(version=inside, summary=wheel_summary))
         archive.writestr(f"{stem}/__init__.py", "")
+        if omit_marker_in != "wheel":
+            archive.writestr(f"{stem}/py.typed", "")
     info = tarfile.TarInfo(f"{stem}-{sdist}/PKG-INFO")
     content = metadata.format(version=inside, summary=sdist_summary).encode()
     info.size = len(content)
     with tarfile.open(dist / f"{stem}-{sdist}.tar.gz", "w:gz") as archive:
         archive.addfile(info, io.BytesIO(content))
+        if omit_marker_in != "sdist":
+            archive.addfile(tarfile.TarInfo(f"{stem}-{sdist}/src/{stem}/py.typed"))
     return dist
 
 
@@ -142,6 +147,23 @@ def test_package_archives_use_their_own_version_and_readme(tmp_path, package):
 
     result = run("check_dist.py", "--package", package, "--version", "2.1.0", "--citation", str(dist), cwd=tmp_path)
     assert (result.returncode, result.stderr) == (0, "")
+
+
+@pytest.mark.parametrize("package", ["matchering", "matchering-resampler", "matchering-lowess"])
+@pytest.mark.parametrize("missing", ["wheel", "sdist"])
+def test_missing_py_typed_names_the_archive_and_path(tmp_path, package, missing):
+    folder = tmp_path if package == "matchering" else tmp_path / "packages" / package
+    folder.mkdir(parents=True, exist_ok=True)
+    dist = make_release(folder, package=package, omit_marker_in=missing)
+
+    result = run("check_dist.py", "--package", package, str(dist), cwd=tmp_path)
+
+    module = package.replace("-", "_")
+    if missing == "wheel":
+        expected = f"{module}-2.1.0-py3-none-any.whl: no {module}/py.typed"
+    else:
+        expected = f"{module}-2.1.0.tar.gz: no {module}-2.1.0/src/{module}/py.typed"
+    assert (result.returncode, result.stderr) == (1, f"error: {expected}\n")
 
 
 def test_wrong_package_with_same_version_cannot_ship(tmp_path):

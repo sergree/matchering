@@ -1,0 +1,61 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test the site
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+      - name: Build the reference and guides
+        run: uv run --locked --group docs sphinx-build -nW -d build/doctrees docs build/site/docs
+      - name: Run the examples
+        run: uv run --locked --group docs sphinx-build -W -b doctest -d build/doctrees docs build/doctest
+      - name: Include the landing page
+        if: hashFiles('landing/index.html') != ''
+        run: cp -R landing/. build/site/
+      - name: Save a downloadable preview
+        if: github.ref != 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-preview
+          path: build/site/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check both entry points before publishing
+        if: github.ref == 'refs/heads/master'
+        run: test -s build/site/index.html && test -s build/site/docs/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/master'
+        with:
+          path: build/site/
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency: github-pages
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

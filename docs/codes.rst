@@ -1,0 +1,45 @@
+Message codes
+=============
+
+To print progress and warnings with their codes, set up
+:func:`matchering.log` before you master a track.
+
+.. code-block:: python
+
+   import matchering as mg
+
+   mg.log(info_handler=print, warning_handler=print, show_codes=True)
+
+A :exc:`~matchering.ModuleError` always starts with a four-digit code.
+In the CLI, look for warning and error codes in the :doc:`JSON report
+<api/reports>`.
+
+.. autoclass:: matchering.Code
+
+Troubleshooting
+---------------
+
+**3005**
+   The mix has very little stereo information. If the sides sound noisy,
+   try ``--eq-strength 0.5``. See :ref:`stereo-width`.
+
+**4001 or 4101**
+   Check that the file exists, opens in a player and contains an audio
+   stream. For formats such as M4A, check :doc:`your FFmpeg setup <installation>`.
+
+**4002 or 4102**
+   The default limit is 15 minutes per file. In Python, set ``max_length``
+   in seconds on :class:`~matchering.Config`. Check :doc:`memory use <export>`
+   before raising the limit.
+
+**4005**
+   Choose a different reference. A second copy of the mix with a clever
+   filename is still the mix.
+
+**4006 or 4109**
+   Check for silence or cancellation when the channels are summed to mono.
+   If a short clip has sound only at the very end, try a longer excerpt.
+
+**4107 or 4108**
+   For 4107, check the profile path and file contents. For 4108, match
+   the sample rate and FFT size or :doc:`rebuild the profile <api/profiles>`.
