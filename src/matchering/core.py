@@ -16,9 +16,7 @@
 
 """Master tracks and build reusable reference profiles."""
 
-import math
 import os
-import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from operator import attrgetter
@@ -94,23 +92,7 @@ def _load_profile(source: Profile | _ProfileFile, index: int, config: Config) ->
     else:
         debug(f"Loading the REFERENCE_{index} profile: '{source}'...")
         profile = Profile.load(source)
-    if profile.internal_sample_rate != config.internal_sample_rate or profile.fft_size != config.fft_size:
-        debug(
-            f"The profile was made for {profile.internal_sample_rate} Hz and fft_size {profile.fft_size}, "
-            f"the settings are {config.internal_sample_rate} Hz and fft_size {config.fft_size}"
-        )
-        raise ModuleError(Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH)
-    # A nonzero RMS must come from a representable mean square
-    min_rms = math.sqrt(math.ulp(0.0))
-    max_rms = math.sqrt(sys.float_info.max)
-    max_bin = sys.float_info.max * config.min_value
-    for analysis in profile.analyses:
-        if (
-            not min_rms <= analysis.match_rms <= max_rms
-            or analysis.mid_average_fft.max() > max_bin
-            or analysis.side_average_fft.max() > max_bin
-        ):
-            raise ModuleError(Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED)
+    profile.validate(config)
     return profile
 
 

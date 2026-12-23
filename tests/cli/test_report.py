@@ -131,7 +131,10 @@ def test_report_of_a_folder_keeps_failed_and_skipped_tracks(audio, tmp_path: Pat
     tracks = json.loads(report.read_text(encoding="utf-8"))["tracks"]
     assert [track["status"] for track in tracks] == ["ok", "error", "error"]
     # A cached audio reference still catches a copy of itself under another name
-    assert tracks[2]["error"]["code"] == matchering.Code.ERROR_TARGET_EQUALS_REFERENCE
+    assert tracks[2]["error"] == {
+        "code": 4005,
+        "message": "The TARGET and REFERENCE files are the same. They must be different so that Matchering makes sense",
+    }
     assert tracks[1]["error"]["code"] == matchering.Code.ERROR_TARGET_LOADING
     assert "report" not in tracks[1] and "report" not in tracks[2]
     assert tracks[0]["report"]["target"]["integrated_lufs"] < 0
@@ -233,7 +236,8 @@ def test_batch_report_keeps_shared_reference_errors(audio, tmp_path: Path) -> No
     report = tmp_path / "report.json"
     assert run(folder, bad, tmp_path / "out", "--report", report)[0] == 1
     rows = json.loads(report.read_bytes())["tracks"]
-    assert [row["error"]["code"] for row in rows] == [4107, 4107]
+    expected = {"code": 4107, "message": "The REFERENCE profile is missing, invalid, or in an unsupported format"}
+    assert [row["error"] for row in rows] == [expected, expected]
 
 
 def test_batch_without_report_does_not_collect_eq_arrays(

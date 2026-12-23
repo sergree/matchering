@@ -119,8 +119,8 @@ def describe(
     ffmpeg_missing: bool,
     config: Config | None = None,
 ) -> list[str]:
-    code, text = split_code(str(error))
-    line = f"error {code}: {text}"
+    code = error.code
+    line = f"error {code}: {error.message}"
     # With several references the library does not say which one failed
     where = ", ".join(str(path) for path in references)
     path = track.target if code in TARGET_ERRORS and track is not None else where

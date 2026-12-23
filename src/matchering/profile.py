@@ -19,11 +19,13 @@
 import json
 import math
 import os
+import sys
 from dataclasses import dataclass
 from typing import Any, Self, TypeGuard, cast
 
 import numpy as np
 
+from .defaults import Config
 from .loader import _decode_path
 from .log import Code, ModuleError, debug
 from .stage_helpers import ReferenceAnalysis
@@ -180,6 +182,42 @@ class Profile:
         unit = "reference" if count == 1 else "references"
         return f"{type(self).__name__}({count} {unit}, {self.internal_sample_rate} Hz, fft_size={self.fft_size})"
 
+    def validate(self, config: Config) -> None:
+        """Check the profile against the settings for a mix.
+
+        ``process`` runs this check automatically. Call it yourself to catch
+        an incompatible profile before loading any audio.
+
+        Parameters
+        ----------
+        config : Config
+            Settings you plan to pass to ``process``.
+
+        Raises
+        ------
+        ModuleError
+            If the sample rate or FFT size differs (4108), or if a stored
+            measurement is outside the numeric range for these settings (4107).
+        """
+        if self.internal_sample_rate != config.internal_sample_rate or self.fft_size != config.fft_size:
+            debug(
+                f"The profile was made for {self.internal_sample_rate} Hz and fft_size {self.fft_size}, "
+                f"the settings are {config.internal_sample_rate} Hz and fft_size {config.fft_size}"
+            )
+            raise ModuleError(Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH)
+
+        # A nonzero RMS must come from a representable mean square
+        min_rms = math.sqrt(math.ulp(0.0))
+        max_rms = math.sqrt(sys.float_info.max)
+        max_bin = sys.float_info.max * config.min_value
+        for analysis in self.analyses:
+            if (
+                not min_rms <= analysis.match_rms <= max_rms
+                or analysis.mid_average_fft.max() > max_bin
+                or analysis.side_average_fft.max() > max_bin
+            ):
+                raise ModuleError(Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED)
+
     def save(self, file: str | os.PathLike[str]) -> None:
         """Write the profile as UTF-8 JSON, replacing any existing file.
 
@@ -219,8 +257,8 @@ class Profile:
         """Read a profile from a file and validate its measurements.
 
         Raise ``ModuleError`` (4107) if the file is missing, invalid, or uses
-        an unsupported format version. ``process`` checks the sample rate and
-        FFT size separately (4108).
+        an unsupported format version. Use ``validate`` to check the profile
+        against your processing settings.
         """
         try:
             if isinstance(file, bytes):

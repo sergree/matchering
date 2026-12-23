@@ -224,10 +224,16 @@ def test_profile_must_match_the_settings(audio, tmp_path, studio) -> None:
     matchering.analyze(audio.reference, other_fft).save(tmp_path / "fft.mgprofile")
     matchering.analyze(audio.reference_48k, at_48k).save(tmp_path / "48k.mgprofile")
 
-    for name in ("fft", "48k"):
+    for name, config in (("fft", other_fft), ("48k", at_48k)):
+        path = tmp_path / f"{name}.mgprofile"
+        profile = Profile.load(path)
+        assert profile.validate(config) is None
         with pytest.raises(ModuleError) as caught:
-            process(audio.target, str(tmp_path / f"{name}.mgprofile"), tmp_path / "unused.wav")
-        assert str(caught.value).startswith(f"{Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH.value}: ")
+            profile.validate(Config())
+        assert caught.value.code is Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH
+        with pytest.raises(ModuleError) as caught:
+            process(audio.target, path, tmp_path / "unused.wav")
+        assert caught.value.code is Code.ERROR_REFERENCE_PROFILE_DOES_NOT_MATCH
     assert not (tmp_path / "unused.wav").exists()
 
     # With the settings they were made for, both give the master of the audio
@@ -478,6 +484,30 @@ def test_profile_values_that_break_processing_are_rejected(audio, tmp_path, fiel
     with pytest.raises(ModuleError, match=r"^4107: "):
         process(audio.target, path, result)
     assert not result.exists()
+
+
+def test_profile_validation_checks_each_reference_with_the_requested_settings(audio) -> None:
+    profile = matchering.analyze(audio.reference)
+    first = profile.analyses[0]
+    for field in ("mid_average_fft", "side_average_fft"):
+        spectrum = getattr(first, field).copy()
+        spectrum[-1] = 1e300
+        second = dataclasses.replace(first, **{field: spectrum})
+        pair = dataclasses.replace(profile, analyses=(first, second))
+        pair.validate(Config())
+        with pytest.raises(ModuleError) as caught:
+            pair.validate(Config(min_value=1e-10))
+        assert caught.value.code is Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED
+
+
+@pytest.mark.parametrize("level", [1e-200, 1e200])
+def test_profile_validation_rejects_an_rms_that_cannot_be_squared(audio, level: float) -> None:
+    profile = matchering.analyze(audio.reference)
+    analysis = dataclasses.replace(profile.analyses[0], match_rms=level)
+    profile = dataclasses.replace(profile, analyses=(analysis,))
+    with pytest.raises(ModuleError) as caught:
+        profile.validate(Config())
+    assert caught.value.code is Code.ERROR_REFERENCE_PROFILE_IS_DAMAGED
 
 
 @pytest.mark.parametrize("level", [1e-300, 1e32])

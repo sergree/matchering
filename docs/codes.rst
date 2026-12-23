@@ -10,9 +10,10 @@ To print progress and warnings with their codes, set up
 
    mg.log(info_handler=print, warning_handler=print, show_codes=True)
 
-A :exc:`~matchering.ModuleError` always starts with a four-digit code.
-In the CLI, look for warning and error codes in the :ref:`JSON report
-<cli-reports>`.
+In Python, catch :exc:`~matchering.ModuleError` and check ``error.code``.
+Printing the exception includes the four-digit code. Use ``error.message``
+for the description alone. In the CLI, look for warning and error codes
+in the :ref:`JSON report <cli-reports>`.
 
 The CLI and Python API process audio locally. They skip codes 2001
 (uploading) and 2002 (queued).

@@ -182,6 +182,5 @@ class References:
                 self.analyze(config)
         except ModuleError as error:
             ui.failure(describe(error, None, self.paths, ui.ffmpeg_missing))
-            code, text = split_code(str(error))
-            self.analyses[key] = Analysis(error={"code": code, "message": text})
+            self.analyses[key] = Analysis(error={"code": error.code.value, "message": error.message})
         return self.analyses[key].error
