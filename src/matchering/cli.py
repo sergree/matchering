@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any, Literal, TextIO
 
 from . import Config, ConfigError, Result, __version__, analyze, process
 from ._cli import UsageError
-from ._cli.console import STAR, Interface, clock, describe, split_code, unexpected
+from ._cli.console import STAR, Interface, clock, describe, unexpected
 from ._cli.files import (
     CODECS,
     FOLDER_FORMATS,
@@ -367,8 +367,7 @@ def run_track(
         if args.verbose:
             lines.extend(traceback.format_exception(error))
         ui.failure(lines)
-        code, text = split_code(str(error))
-        return TrackOutcome("error", config, ui.warnings, error={"code": code, "message": text})
+        return TrackOutcome("error", config, ui.warnings, error={"code": error.code.value, "message": error.message})
     except Exception as error:
         ui.failure(unexpected(error, track, args.verbose))
         return TrackOutcome(

@@ -18,16 +18,23 @@ Handling errors
 
 .. autoexception:: matchering.ModuleError
 
-Catch a processing error by type and use its :doc:`message code <../codes>`
-to decide what to do next.
+Use ``error.code`` to handle a specific :doc:`error <../codes>` and
+``error.message`` to show the description. For example, here's what
+happens if you pick the same file twice.
 
 .. testcode::
 
    import matchering as mg
 
    try:
-       mg.process("mix.wav", "reference.wav", [mg.pcm16("checked.wav")])
+       mg.process("mix.wav", "mix.wav", [mg.pcm16("checked.wav")])
    except mg.ModuleError as error:
-       print(error)
+       if error.code != mg.Code.ERROR_TARGET_EQUALS_REFERENCE:
+           raise
+       print(error.message)
+
+.. testoutput::
+
+   The TARGET and REFERENCE files are the same. They must be different so that Matchering makes sense
 
 For invalid processing settings, catch :exc:`~matchering.ConfigError`.

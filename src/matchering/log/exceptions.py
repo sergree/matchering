@@ -23,9 +23,18 @@ from .explanations import get_explanation_handler
 class ModuleError(Exception):
     """A Matchering error with a four-digit code and a description.
 
-    The message starts with the numeric value of a ``Code`` member, followed
-    by a colon and a space. For example, 4001 means the target failed to load.
+    Printing the exception gives the full text, such as
+    ``4001: Audio stream error in the TARGET file``.
+
+    Attributes
+    ----------
+    code : Code
+        The identifier to check when handling the error.
+    message : str
+        The description without the numeric prefix.
     """
 
     def __init__(self, code: Code):
-        Exception.__init__(self, get_explanation_handler(show_codes=True)(code))
+        self.code = Code(code)
+        self.message: str = get_explanation_handler()(self.code)
+        super().__init__(get_explanation_handler(show_codes=True)(self.code))

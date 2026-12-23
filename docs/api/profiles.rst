@@ -36,6 +36,20 @@ Only the rate and FFT size are checked for a 4108 mismatch. The original
 ``threshold`` and ``max_piece_size`` already shaped the saved analysis.
 To change their effect on the reference, create a new profile.
 
+Checking a profile before a batch
+---------------------------------
+
+If you're about to queue an album, you can check the profile before
+loading the first mix.
+
+.. testcode::
+
+   profile.validate(settings)
+
+The check returns ``None`` on success and raises :exc:`~matchering.ModuleError`
+on a mismatch or unusable measurement. :func:`~matchering.process` checks
+the profile automatically. It can still encounter errors specific to a mix.
+
 Combining references
 --------------------
 
@@ -47,4 +61,4 @@ EQ weights work independently.
 .. autofunction:: matchering.analyze
 
 .. autoclass:: matchering.Profile
-   :members: load, save
+   :members: load, validate, save

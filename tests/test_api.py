@@ -346,7 +346,9 @@ def test_texts_can_be_shown_with_their_codes() -> None:
 
 
 @pytest.mark.parametrize("code", list(Code))
-def test_module_error_message_starts_with_four_digits(code: Code) -> None:
+def test_module_error_exposes_its_code_and_message(code: Code) -> None:
     error = ModuleError(code)
+    assert error.code is code
+    assert error.message == TEXTS[code.value]
     assert error.args == (f"{code.value}: {TEXTS[code.value]}",)
     assert str(error) == f"{code.value}: {TEXTS[code.value]}"
