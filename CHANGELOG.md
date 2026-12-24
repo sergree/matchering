@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Matchering now smooths EQ curves with NumPy and SciPy. On the default frequency grid, it reuses the LOWESS weights across mid and side and between tracks. Matchering no longer requires `statsmodels` or `pandas`.
 - The matching EQ now uses `scipy.interpolate.make_interp_spline` instead of the legacy `interp1d`. EQ curves and output samples matched bit for bit in regression tests.
 - The matching EQ now uses overlap-add convolution to process long tracks faster. Rounding can affect the last bit of some samples.
+- Matchering computes spectra with a real FFT on nonoverlapping blocks and scans preview windows one at a time. This avoids oversized array views on 32-bit platforms.
 - Matchering reuses the target spectra across references, allocates fewer temporary arrays in the limiter, and processes dither and loudness measurements in smaller blocks.
 - Matchering now depends on `rich` for interactive CLI output.
 - Matchering processes long tracks faster and uses less memory. In our [15-minute Windows benchmark](tools/measure/BASELINE.md), peak committed memory fell by 27% without previews and 34% with previews compared with [73fc1a9](https://github.com/sergree/matchering/commit/73fc1a9fe2c1998d38af6344a86670c2fc279b04).

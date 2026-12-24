@@ -19,7 +19,7 @@
 from time import time
 
 import numpy as np
-from scipy import interpolate, signal
+from scipy import fft, interpolate, signal
 
 from ..defaults import Config, ConfigError
 from ..dsp import ms_to_lr, rms, smooth_lowess
@@ -28,18 +28,17 @@ from ..log import Code, ModuleError, debug, warning
 
 def average_fft(loudest_pieces: np.ndarray, sample_rate: int, fft_size: int) -> np.ndarray:
     """Average magnitude spectra over complete, nonoverlapping windows in the selected sections."""
+    # Keep frame counts in Python integers even when the window size is a narrow NumPy scalar
+    fft_size = int(fft_size)
     if loudest_pieces.shape[-1] < fft_size:
         raise ConfigError('Each analysis piece must fit one FFT window. Increase "max_piece_size" or reduce "fft_size"')
-    *_, specs = signal.stft(
-        loudest_pieces,
-        sample_rate,
-        window="boxcar",
-        nperseg=fft_size,
-        noverlap=0,
-        boundary=None,
-        padded=False,
-    )
-    return np.abs(specs).mean((0, 2))
+    # Drop each piece's tail before reshaping so no window spans two pieces
+    count = loudest_pieces.shape[-1] // fft_size
+    windows = loudest_pieces[:, : count * fft_size].reshape(len(loudest_pieces), count, fft_size)
+    spectra = fft.rfft(windows, axis=-1)
+    # Match the STFT's boxcar normalization without building a sliding window view
+    spectra *= 1.0 / fft_size
+    return np.abs(spectra).mean(axis=(0, 1))
 
 
 def __smooth_exponentially(matching_fft: np.ndarray, config: Config) -> np.ndarray:

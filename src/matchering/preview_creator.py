@@ -19,7 +19,7 @@
 import numpy as np
 
 from .defaults import Config
-from .dsp import batch_rms_2d, clip, fade, size, strided_app_2d
+from .dsp import batch_rms_2d, clip, fade, size
 from .log import Code, debug, debug_line, info
 from .results import Result
 from .saver import save
@@ -42,26 +42,18 @@ def create_preview(
         f"with the analysis step of {config.preview_analysis_step / config.internal_sample_rate} seconds"
     )
 
-    target_pieces = strided_app_2d(target, config.preview_size, config.preview_analysis_step)
-    result_pieces = strided_app_2d(result, config.preview_size, config.preview_analysis_step)
-
-    # Measure one window at a time so reshaping strided audio never copies all the overlapping windows
-    result_loudest_piece_idx = np.argmax(
-        [batch_rms_2d(result_pieces[window][None]) for window in range(size(result_pieces))]
-    )
-
-    # Clip only the selected window to avoid copying the entire target
-    target_piece = clip(target_pieces[result_loudest_piece_idx], config.threshold)
-    result_piece = result_pieces[result_loudest_piece_idx].copy()
-
-    del target_pieces, result_pieces
-
-    debug_sample_begin = config.preview_analysis_step * int(result_loudest_piece_idx)
-    debug_sample_end = debug_sample_begin + size(result_piece)
+    # A view of all overlapping windows can exceed NumPy's 32-bit index range
+    width = min(config.preview_size, size(result))
+    starts = range(0, size(result) - width + 1, config.preview_analysis_step)
+    levels = [batch_rms_2d(result[pos : pos + width][None]) for pos in starts]
+    start = starts[int(np.argmax(levels))]
+    end = start + width
+    target_piece = clip(target[start:end], config.threshold)
+    result_piece = result[start:end].copy()
     debug(
         f"The best part to preview: "
-        f"{time_str(debug_sample_begin, config.internal_sample_rate)} "
-        f"- {time_str(debug_sample_end, config.internal_sample_rate)}"
+        f"{time_str(start, config.internal_sample_rate)} "
+        f"- {time_str(end, config.internal_sample_rate)}"
     )
 
     if size(result) != size(result_piece):
