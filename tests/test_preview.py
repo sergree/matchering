@@ -25,6 +25,7 @@ import soundfile as sf
 import matchering
 import matchering.stages
 from matchering import Config
+from matchering.preview_creator import create_preview
 
 SAMPLE_RATE = 44100
 
@@ -96,6 +97,29 @@ def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path)
     expected = tmp_path / "expected_target_preview.wav"
     sf.write(expected, clipped[loudest : loudest + window], SAMPLE_RATE, subtype="PCM_16")
     assert np.array_equal(sf.read(target_preview)[0][middle], sf.read(expected)[0][middle])
+
+
+@pytest.mark.parametrize(("last_level", "tail", "expected"), [(0.75, 0, 2), (-0.5, 1, 1)])
+def test_preview_uses_the_first_loudest_complete_window(tmp_path, last_level: float, tail: int, expected: int) -> None:
+    config = Config(preview_size=6, preview_analysis_step=6)
+    width = config.preview_size
+    target = np.zeros((3 * width + tail, 2))
+    master = np.zeros_like(target)
+    master[width : 2 * width] = 0.5
+    master[2 * width : 3 * width] = last_level
+    master[3 * width :] = 1.0
+    target[width : 2 * width] = 0.25
+    target[2 * width :] = -0.25
+
+    original = matchering.Result(tmp_path / "original.wav", "DOUBLE")
+    result = matchering.Result(tmp_path / "master.wav", "DOUBLE")
+    create_preview(target, master, config, original, result)
+
+    middle = width // 2
+    for source, preview in ((target, original), (master, result)):
+        samples, _ = sf.read(preview.file)
+        assert len(samples) == width
+        np.testing.assert_array_equal(samples[middle], source[expected * width + middle])
 
 
 PREVIEW_SETTINGS = [

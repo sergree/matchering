@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 import pytest
 import soundfile as sf
+from scipy import signal
 
 import matchering
 from matchering import Config, Result
@@ -213,6 +214,19 @@ def test_result_folder_is_created(audio, tmp_path) -> None:
     result = tmp_path / "new" / "folder" / "result.wav"
     matchering.process(str(audio.target), str(audio.reference), [matchering.pcm16(str(result))])
     assert result.is_file()
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize(("width", "frames"), [(8, 8), (64, 191), (4096, 12600), (np.int16(4096), 32768)])
+def test_average_fft_matches_the_boxcar_stft(dtype: str, width: int, frames: int) -> None:
+    pieces = np.random.default_rng(42).standard_normal((3, frames)).astype(dtype)
+    _, _, spectra = signal.stft(
+        pieces, SAMPLE_RATE, window="boxcar", nperseg=width, noverlap=0, boundary=None, padded=False
+    )
+    expected = np.abs(spectra).mean(axis=(0, 2))
+    actual = average_fft(pieces, SAMPLE_RATE, width)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_the_eq_is_made_from_the_amplified_loudest_pieces(audio, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
