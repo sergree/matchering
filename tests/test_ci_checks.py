@@ -22,6 +22,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import hashlib
 import importlib.metadata
 import io
+import json
 import subprocess
 import sys
 import tarfile
@@ -358,3 +359,93 @@ def test_readme_that_differs_from_the_one_inside_the_archives_fails(tmp_path):
         1,
         "error: matchering-2.1.0-py3-none-any.whl: the README inside differs from README.md\n",
     )
+
+
+def test_wasm_audio_refuses_native_python_with_assertions_disabled(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONOPTIMIZE", "1")
+    mix = tmp_path / "mix.wav"
+    mix.write_bytes(b"untouched")
+
+    result = run("wasm_audio.py", cwd=tmp_path)
+
+    assert result.returncode != 0
+    assert "check_wasm.py" in result.stderr
+    assert list(tmp_path.glob("*.wav")) == [mix]
+    assert mix.read_bytes() == b"untouched"
+
+
+@pytest.fixture
+def wasm(monkeypatch):
+    # The rest of the suite runs from the installed wheels, outside the source tree
+    monkeypatch.syspath_prepend(str(SCRIPTS.parents[1]))
+    from tools.ci import check_wasm
+
+    return check_wasm
+
+
+@pytest.mark.parametrize(
+    ("project", "requirement", "problem"),
+    [
+        ("matchering", "rich>=13", None),
+        ("matchering", "matchering-lowess>=0.1.0,<0.2.0", None),
+        ("matchering", "heavy-dsp>=1", "outside"),
+        ("matchering-resampler", "numpy>=3", "numpy==2.4"),
+        ("matchering-lowess", "rich>=13", "outside"),
+        ("matchering", "matchering-lowess>=0.2.0", "matchering-lowess==0.1.0"),
+        ("matchering", "scipy[extra]", "review"),
+    ],
+)
+def test_wasm_checks_each_wheel_against_the_browser_packages(wasm, tmp_path, project, requirement, problem):
+    lock = {
+        "info": {"python": "3.14.2"},
+        "packages": {"numpy": {"version": "2.4"}, "scipy": {"version": "1.18"}, "soundfile": {"version": "0.12.1"}},
+    }
+    wheels = []
+    for name in ("matchering", "matchering-lowess", "matchering-resampler"):
+        stem = f"{name.replace('-', '_')}-0.1.0"
+        wheel = tmp_path / f"{stem}-py3-none-any.whl"
+        headers = f"Name: {name}\nVersion: 0.1.0\nRequires-Python: >=3.11\n"
+        if name == project:
+            headers += f"Requires-Dist: {requirement}\n"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr(f"{stem}.dist-info/METADATA", headers)
+        wheels.append(wheel)
+
+    if problem is None:
+        wasm.check_wheels(wheels, lock)
+    else:
+        with pytest.raises(wasm.CheckError) as error:
+            wasm.check_wheels(wheels, lock)
+        assert all(text in str(error.value) for text in (project, requirement, problem))
+
+
+def test_wasm_rechecks_cached_assets(wasm, tmp_path):
+    path = tmp_path / "pyodide.js"
+    path.write_bytes(b"engine")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert wasm.asset(tmp_path, path.name, digest) == path
+    path.write_bytes(b"edited")
+    with pytest.raises(wasm.CheckError, match=r"SHA-256 mismatch for pyodide\.js"):
+        wasm.asset(tmp_path, path.name, digest)
+
+
+def test_wasm_budget_includes_transitive_dependencies_once(wasm, tmp_path, monkeypatch):
+    packages = {}
+    for name in ("a", "b", "shared"):
+        (tmp_path / name).write_bytes(b"x")
+        packages[name] = {
+            "file_name": name,
+            "sha256": hashlib.sha256(b"x").hexdigest(),
+            "depends": [] if name == "shared" else ["shared"],
+        }
+    lock = json.dumps({"packages": packages}).encode()
+    (tmp_path / "pyodide-lock.json").write_bytes(lock)
+    monkeypatch.setattr(wasm, "SHA256", {"pyodide-lock.json": hashlib.sha256(lock).hexdigest()})
+    monkeypatch.setattr(wasm, "PACKAGES", ["a", "b"])
+    _, files = wasm.runtime(tmp_path)
+    assert sorted(path.name for path in files) == ["a", "b", "pyodide-lock.json", "shared"]
+    monkeypatch.setattr(wasm, "MAX_BYTES", len(lock) + 3)
+    wasm.check_size(files)
+    (tmp_path / "shared").write_bytes(b"xx")
+    with pytest.raises(wasm.CheckError, match="WebAssembly download"):
+        wasm.check_size(files)
