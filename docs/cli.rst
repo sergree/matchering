@@ -87,8 +87,10 @@ Output
 
 .. option:: --dont-normalize
 
-   With ``--no-limiter``, skip peak normalization too. Use a float WAV for
-   this :doc:`DAW workflow <recipes>` to avoid clipping integer samples.
+   With ``--no-limiter``, skip peak normalization too. For a
+   :doc:`DAW session <recipes>`, use WAV with ``-b 32`` to preserve peaks
+   above 0 dBFS. Integer PCM, MP3 and Ogg Vorbis exports reject those
+   peaks (error 4203).
 
 .. option:: --recursive
 

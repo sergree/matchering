@@ -167,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dont-normalize",
         dest="dont_normalize",
         action="store_true",
-        help="skip normalization with --no-limiter. Integer output may clip",
+        help="skip normalization with --no-limiter. Use WAV with -b 32 for peaks above 0 dBFS",
     )
     parser.add_argument("--dont_normalize", dest="dont_normalize", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--preview", action="store_true", help="save a WAV preview of up to 30 seconds")

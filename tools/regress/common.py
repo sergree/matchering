@@ -224,16 +224,17 @@ def own_redactor(folder: Path, cases: list[Case]) -> Callable[[str], str]:
 def force_ffmpeg() -> Callable[[], None]:
     """Make mp3 look unknown to libsndfile, so the library has to call ffmpeg. Returns how to undo it."""
     loader = importlib.import_module("matchering.loader")
-    read = getattr(getattr(loader, "sf", None), "read", None)
-    if read is None:
-        raise StandError("cannot force ffmpeg: matchering.loader has no sf.read in this version")
+    # Both sf.read in 2.0.6 and the current loader open a SoundFile
+    open_file = getattr(getattr(loader, "sf", None), "SoundFile", None)
+    if open_file is None:
+        raise StandError("cannot force ffmpeg: matchering.loader has no sf.SoundFile in this version")
 
-    def read_without_mp3(file, *args, **kwargs):
-        if str(file).lower().endswith(".mp3"):
+    def open_without_mp3(file, mode="r", *args, **kwargs):
+        if mode == "r" and str(file).lower().endswith(".mp3"):
             raise RuntimeError("Error unknown format (forced by the regression stand)")
-        return read(file, *args, **kwargs)
+        return open_file(file, mode, *args, **kwargs)
 
-    patcher = patch.object(loader.sf, "read", read_without_mp3)
+    patcher = patch.object(loader.sf, "SoundFile", open_without_mp3)
     patcher.start()
     return patcher.stop
 

@@ -34,7 +34,7 @@ Every case requests 16-bit and 24-bit PCM masters, two floating-point masters wi
 - Samples match bit for bit, in the same format, with no NaN or infinity anywhere.
 - Previews come from the same window and match byte for byte.
 - EQ curves and resampler output match exactly. The number of captured arrays agrees with the log.
-- Logs match except for timings and paths.
+- Logs match except for timings, paths and the numbering of references. For MP3, Vorbis and Opus read directly by SoundFile, the comparison adds one expected message to the 2.0.6 log in memory (3004 for a target, 2203 for a reference). FFmpeg already produced these messages in 2.0.6.
 - Both runs succeed and pass every check specified for the case.
 
 Anything else fails: a planned case that did not run on both sides, a runner that crashed, a missing or extra file or case on either side, a run that imported another matchering. Zero files against zero files is a failure.

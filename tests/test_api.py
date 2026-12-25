@@ -222,6 +222,7 @@ CODES = {
     "ERROR_REFERENCE_HAS_NO_SIGNAL": 4109,
     "ERROR_UNKNOWN": 4201,
     "ERROR_VALIDATION": 4202,
+    "ERROR_OUTPUT_EXCEEDS_FULL_SCALE": 4203,
 }
 
 TEXTS = {
@@ -263,6 +264,7 @@ TEXTS = {
     4109: "The REFERENCE has no usable signal when mixed to mono",
     4201: "Unknown error",
     4202: "Validation failed! Please let the developers know about this error!",
+    4203: "Output exceeds 0 dBFS. Enable peak normalization or export a 32-bit float WAV",
 }
 
 

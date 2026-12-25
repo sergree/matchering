@@ -92,6 +92,23 @@ def test_formats_without_comments_keep_the_complete_master(audio, tmp_path) -> N
         np.testing.assert_array_equal(data, expected)
 
 
+@pytest.mark.parametrize("with_profile", [False, True])
+def test_plain_pcm_over_full_scale_leaves_the_whole_group_untouched(audio, tmp_path, with_profile: bool) -> None:
+    reference = matchering.analyze(audio.reference) if with_profile else audio.reference
+    first = tmp_path / "first.wav"
+    first.write_bytes(b"keep this master")
+    plain = tmp_path / "plain.wav"
+    results = [
+        matchering.pcm24(first),
+        Result(plain, "pcm_16", use_limiter=False, normalize=False),
+        Result(tmp_path / "edit.wav", "FLOAT", use_limiter=False, normalize=False),
+    ]
+    with pytest.raises(ModuleError, match=r"^4203: "):
+        matchering.process(audio.target, reference, results)
+    assert first.read_bytes() == b"keep this master"
+    assert list(tmp_path.iterdir()) == [first]
+
+
 def test_limited_plain_and_normalized_results_from_one_call(audio, tmp_path) -> None:
     limited = tmp_path / "limited.wav"
     plain = tmp_path / "plain.wav"

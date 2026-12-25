@@ -93,13 +93,40 @@ def test_report_settings_follow_the_flags(audio, tmp_path: Path) -> None:
     assert plain["dither"] is False
     assert (plain["eq_strength"], plain["limiter"], plain["normalize"], plain["bit_depths"]) == (0.5, False, True, [24])
     # Level matching still runs when final normalization is off
-    assert settings("raw", "--no-limiter", "--dont-normalize")["normalize"] is False
+    assert settings("raw", "--no-limiter", "--dont-normalize", "-b", "32")["normalize"] is False
     if sf.check_format("MP3", "MPEG_LAYER_III"):
         folder = make_folder(tmp_path / "in", {"a.wav": audio.target})
         report = tmp_path / "codec.json"
         assert run(folder, audio.reference, tmp_path / "out", "--format", "mp3", "--report", report)[0] == 0
         # MP3 output has no selectable PCM bit depth
         assert json.loads(report.read_text(encoding="utf-8"))["settings"]["bit_depths"] == []
+
+
+def test_plain_pcm_over_full_scale_explains_how_to_export(audio, tmp_path: Path) -> None:
+    mixes = make_folder(tmp_path / "mixes", {"hot.wav": audio.target})
+    masters = tmp_path / "masters"
+    report = tmp_path / "report.json"
+    log = tmp_path / "run.log"
+    code, text = run(
+        mixes, audio.reference, masters, "-q", "--no-limiter", "--dont-normalize", "--report", report, "--log", log
+    )
+    assert code == 1
+    error = text.splitlines()[0]
+    assert error.startswith("error 4203:") and "0 dBFS" in error
+    assert error.endswith(f": {mixes / 'hot.wav'}")
+    assert f"ERROR: {error}" in log.read_text(encoding="utf-8")
+    assert "--dont-normalize" in text and "-b 32" in text
+    assert json.loads(report.read_text(encoding="utf-8"))["tracks"][0]["error"]["code"] == 4203
+    assert not (masters / "hot.wav").exists()
+
+
+def test_batch_report_warns_once_per_lossy_mix(audio, tmp_path: Path) -> None:
+    mixes = make_folder(tmp_path / "mixes", {"a.mp3": audio.target_mp3, "b.wav": audio.target})
+    report = tmp_path / "report.json"
+    code, _ = run(mixes, audio.other_reference, tmp_path / "out", "--report", report)
+    assert code == 0
+    tracks = json.loads(report.read_text(encoding="utf-8"))["tracks"]
+    assert [track["warnings"] for track in tracks] == [[3004], []]
 
 
 def test_loudness_and_warning_codes_come_only_with_a_report(audio, tmp_path: Path) -> None:

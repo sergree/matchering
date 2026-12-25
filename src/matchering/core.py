@@ -25,11 +25,11 @@ from typing import TypeAlias, TypeVar, cast
 import numpy as np
 
 from . import __version__
-from .checker import _all_finite, check, check_equality
+from .checker import _check_output, check, check_equality
 from .defaults import Config
 from .loader import _FileInput, load
 from .log import Code, ModuleError, debug, debug_line, info
-from .preview_creator import create_preview
+from .preview_creator import _prepare_preview
 from .profile import PROFILE_EXTENSION, Profile
 from .report import Report, build_report, measure
 from .results import LIMITED, NORMALIZED, PLAIN, Result
@@ -283,7 +283,9 @@ def process(
         If ``results`` is empty.
     ModuleError
         If an input, profile, or set of weights is invalid, or the audio
-        cannot be processed.
+        cannot be processed. If a master or preview exceeds 0 dBFS in
+        a non-floating-point format, error 4203 is raised before any
+        output files are opened.
     ConfigError
         If an analysis piece is shorter than one FFT window with EQ enabled.
 
@@ -358,13 +360,18 @@ def process(
     }
     preview_kind = next(iter(masters))
 
-    # Validate all variants before opening the first file. FLOAT stores 32-bit samples.
-    float_outputs = {result._variant for result in results if result.subtype.upper() == "FLOAT"}
-    if preview_result and preview_result.subtype.upper() == "FLOAT":
-        float_outputs.add(preview_kind)
+    # Check every requested encoding before opening the first output
     for kind, data in masters.items():
-        if not _all_finite(data, single_precision=kind in float_outputs):
-            raise ModuleError(invalid_audio)
+        subtypes = {result.subtype.upper() for result in results if result._variant == kind}
+        _check_output(data, subtypes, invalid_audio)
+
+    preview = None
+    if preview_target or preview_result:
+        assert loaded_target is not None
+        preview = _prepare_preview(
+            loaded_target, masters[preview_kind], config, preview_target, preview_result, invalid_audio
+        )
+        del loaded_target
 
     rate = config.internal_sample_rate
     loudness = {kind: measure(data, rate) for kind, data in masters.items()} if measure_loudness else {}
@@ -376,9 +383,8 @@ def process(
     for result in results:
         save(result.file, masters[result._variant], rate, result.subtype, dither=result.dither, comment=comment)
 
-    if preview_target or preview_result:
-        assert loaded_target is not None
-        create_preview(loaded_target, masters[preview_kind], config, preview_target, preview_result)
+    if preview is not None:
+        preview.write(config)
 
     debug_line()
     info(Code.INFO_COMPLETED)

@@ -77,4 +77,5 @@ __en = {
     Code.ERROR_REFERENCE_HAS_NO_SIGNAL: "The REFERENCE has no usable signal when mixed to mono",
     Code.ERROR_UNKNOWN: "Unknown error",
     Code.ERROR_VALIDATION: "Validation failed! Please let the developers know about this error!",
+    Code.ERROR_OUTPUT_EXCEEDS_FULL_SCALE: "Output exceeds 0 dBFS. Enable peak normalization or export a 32-bit float WAV",
 }

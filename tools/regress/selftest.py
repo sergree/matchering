@@ -56,7 +56,7 @@ from common import (
     limiter_state,
     load_cases,
 )
-from compare import Report, check_array, check_preview, compare, show, within_tolerance
+from compare import LOSSY_MESSAGES, Report, check_array, check_preview, compare, show, within_tolerance
 from run_case import Spies
 
 HERE = Path(__file__).resolve().parent
@@ -218,11 +218,21 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
 
         return action
 
+    def lossy(old: Path, new: Path, count: int) -> None:
+        edit_meta(old / "meta.json", version="2.0.6", input_subtypes=["MPEG_LAYER_III", "PCM_16"])
+        path = new / "run.log"
+        loaded = "The TARGET file is loaded"
+        expected = (LOSSY_MESSAGES["TARGET"] + "\n") * count + loaded
+        path.write_text(path.read_text(encoding="utf-8").replace(loaded, expected), encoding="utf-8")
+
     def as_float(side: Path) -> None:
         rewrite(side / "pcm16.wav", lambda data: data.astype(np.float32) / 32768.0, subtype="FLOAT")
 
     return [
         ("identical runs pass", lambda old, new: None, False, True),
+        ("direct MP3 read adds 3004 once", lambda old, new: lossy(old, new, 1), False, True),
+        ("direct MP3 read missing 3004", lambda old, new: lossy(old, new, 0), False, False),
+        ("direct MP3 read repeated 3004", lambda old, new: lossy(old, new, 2), True, False),
         ("file missing in the candidate", lambda old, new: (new / "pcm16.wav").unlink(), False, False),
         ("file missing in the base", lambda old, new: (old / "float.wav").unlink(), False, False),
         ("extra file in the candidate", lambda old, new: (new / "stale.wav").write_bytes(b"stale"), False, False),
@@ -314,6 +324,12 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
         ),
         ("meta.json missing in the candidate", lambda old, new: (new / "meta.json").unlink(), False, False),
         ("meta.json is a list", lambda old, new: (new / "meta.json").write_text("[]"), False, False),
+        (
+            "invalid input subtypes in the base",
+            lambda old, new: edit_meta(old / "meta.json", version="2.0.6", input_subtypes=None),
+            False,
+            False,
+        ),
         ("meta.json broken", lambda old, new: (new / "meta.json").write_text("{"), False, False),
         ("subfolder inside the case", lambda old, new: (new / "sub").mkdir(), False, False),
         ("run.log missing in the candidate", lambda old, new: (new / "run.log").unlink(), False, False),
