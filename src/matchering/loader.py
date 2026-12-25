@@ -75,28 +75,37 @@ def load(file: _FileInput, file_type: str, temp_folder: str) -> tuple[np.ndarray
     # SoundFile uses the Unicode API on Windows only for str paths
     if isinstance(file, bytes):
         file = _decode_path(file)
-    sound, sample_rate = None, None
     debug(f"Loading the {file_type} file: '{file}'...")
     try:
         # SoundFile also reads bytes paths, which its type hints omit
-        sound, sample_rate = sf.read(file, always_2d=True)  # ty: ignore[invalid-argument-type]
-    except RuntimeError as e:
-        debug(e)
-        e = str(e)
-        if isinstance(file, (str, os.PathLike, bytes)) and ("unknown format" in e or "Format not recognised" in e):
-            sound, sample_rate = __load_with_ffmpeg(file, file_type, temp_folder)
-    if sound is None or sample_rate is None:
+        with sf.SoundFile(file) as source:  # ty: ignore[invalid-argument-type]
+            sound = source.read(always_2d=True)
+            sample_rate = source.samplerate
+            lossy = source.subtype in ("MPEG_LAYER_III", "VORBIS", "OPUS")
+    except RuntimeError as error:
+        debug(error)
+        message = str(error)
+        unknown = "unknown format" in message or "Format not recognised" in message
+        failure = Code.ERROR_TARGET_LOADING if file_type == "TARGET" else Code.ERROR_REFERENCE_LOADING
+        if not unknown or not isinstance(file, (str, os.PathLike, bytes)):
+            raise ModuleError(failure) from None
+        decoded = __load_with_ffmpeg(file, temp_folder)
+        if decoded is None:
+            raise ModuleError(failure) from None
+        sound, sample_rate = decoded
+        # The temporary WAV no longer identifies the original codec
+        lossy = True
+
+    if lossy:
         if file_type == "TARGET":
-            raise ModuleError(Code.ERROR_TARGET_LOADING)
+            warning(Code.WARNING_TARGET_IS_LOSSY)
         else:
-            raise ModuleError(Code.ERROR_REFERENCE_LOADING)
+            info(Code.INFO_REFERENCE_IS_LOSSY)
     debug(f"The {file_type} file is loaded")
     return sound, sample_rate
 
 
-def __load_with_ffmpeg(
-    file: str | os.PathLike[str] | bytes, file_type: str, temp_folder: str
-) -> tuple[np.ndarray | None, int | None]:
+def __load_with_ffmpeg(file: str | os.PathLike[str] | bytes, temp_folder: str) -> tuple[np.ndarray, int] | None:
     debug(f"Trying to load '{file}' with ffmpeg...")
     if temp_folder:
         os.makedirs(temp_folder, exist_ok=True)
@@ -111,14 +120,8 @@ def __load_with_ffmpeg(
                 "ffmpeg is not found in the system! "
                 "Download, install and add it to PATH: https://www.ffmpeg.org/download.html"
             )
-            return None, None
+            return None
         except subprocess.CalledProcessError:
             debug(f"ffmpeg cannot convert '{file}' to .wav!")
-            return None, None
-        sound, sample_rate = sf.read(temp_file, always_2d=True)
-
-    if file_type == "TARGET":
-        warning(Code.WARNING_TARGET_IS_LOSSY)
-    else:
-        info(Code.INFO_REFERENCE_IS_LOSSY)
-    return sound, sample_rate
+            return None
+        return sf.read(temp_file, always_2d=True)

@@ -41,7 +41,8 @@ class Result:
     normalize : bool, optional
         With the limiter off, peak-normalize the master by default.
         Set both flags to ``False`` for the plain master. Peaks can
-        exceed full scale, so use a floating-point format.
+        exceed full scale. Use ``"FLOAT"`` or ``"DOUBLE"`` to keep them.
+        Other subtypes reject peaks above 0 dBFS (error 4203).
     dither : bool, optional
         Apply TPDF dither to 16-bit and 24-bit PCM by default. It changes
         the least significant bits, with independent noise per channel.

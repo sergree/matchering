@@ -55,16 +55,23 @@ def __check_length(array: np.ndarray, sample_rate: int, config: Config, name: st
         )
 
 
-def _all_finite(array: np.ndarray, *, single_precision: bool = False) -> bool:
+def _all_finite(array: np.ndarray) -> bool:
     # Bound the temporary mask even for long, high-rate tracks
     block = 262144
     for i in range(0, len(array), block):
         samples = array[i : i + block]
         if not np.isfinite(samples).all():
             return False
-        if single_precision and np.abs(samples).max() > np.finfo(np.float32).max:
-            return False
     return True
+
+
+def _check_output(samples: np.ndarray, subtypes: set[str], invalid_audio: Code) -> None:
+    # Both reductions propagate NaN and avoid a track-sized copy for abs()
+    peak = max(float(samples.max()), -float(samples.min()))
+    if not np.isfinite(peak) or ("FLOAT" in subtypes and peak > float(np.finfo(np.float32).max)):
+        raise ModuleError(invalid_audio)
+    if peak > 1 and subtypes - {"FLOAT", "DOUBLE"}:
+        raise ModuleError(Code.ERROR_OUTPUT_EXCEEDS_FULL_SCALE)
 
 
 def __check_channels(array: np.ndarray, info_code_mono: Code, error_code_not_stereo: Code) -> np.ndarray:

@@ -67,6 +67,33 @@ def test_preview_prefers_limited_then_plain_then_normalized(audio, tmp_path, cou
         assert not np.array_equal(actual, sf.read(result.file)[0])
 
 
+def test_plain_float_master_requires_a_preview_that_can_hold_its_peaks(audio, tmp_path) -> None:
+    master = matchering.Result(tmp_path / "master.wav", "FLOAT", use_limiter=False, normalize=False)
+    original = matchering.pcm16(tmp_path / "original.wav")
+    preview = matchering.pcm24(tmp_path / "preview.wav")
+    with pytest.raises(matchering.ModuleError, match=r"^4203: "):
+        matchering.process(audio.target, audio.reference, [master], preview_target=original, preview_result=preview)
+    assert not list(tmp_path.iterdir())
+
+
+def test_pcm_preview_checks_the_faded_excerpt_at_full_scale(tmp_path) -> None:
+    config = Config(preview_size=6, preview_analysis_step=6)
+    width = config.preview_size
+    master = np.zeros((2 * width, 2))
+    master[:width] = 0.25
+    master[0] = 1.5  # Faded out
+    master[-1] = -1.5  # Outside the loudest window
+    master[width // 2] = 1.0, -1.0
+    preview = matchering.pcm16(tmp_path / "preview.wav", dither=False)
+    create_preview(master, master, config, None, preview)
+    samples, _ = sf.read(preview.file, dtype="int16")
+    np.testing.assert_array_equal(samples[width // 2], [32767, -32768])
+
+    master[width // 2, 1] = np.nextafter(-1.0, -np.inf)
+    with pytest.raises(matchering.ModuleError, match=r"^4203: "):
+        create_preview(master, master, config, None, preview)
+
+
 def test_previews_are_cut_from_the_loudest_window_of_the_result(audio, tmp_path) -> None:
     settings = Config(preview_size=6, preview_analysis_step=1.5, threshold=0.8)
     time = np.arange(20 * SAMPLE_RATE) / SAMPLE_RATE

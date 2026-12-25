@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. `process()` and `analyze()` convert NumPy scalar weights to Python numbers so a saved profile reproduces the same mix. Invalid weights raise `ModuleError` with code `4105`.
 - `analyze()` turns one or more reference tracks into a reusable `Profile`. Pass it to `process()` or save it as a `.mgprofile` file. The file stores the analysis and weights as JSON, without the audio. In a list, each profile counts as one reference and splits its weight among its tracks. Use `profile.validate(config)` to check a profile before processing a batch.
 - `Config(eq_strength=...)` adjusts the matching EQ from `0.0` (off) to `1.0` (full strength, the default). Level matching and limiter settings are independent of EQ strength.
+- Error `4203` stops export before writing any audio for a track if a master or preview exceeds 0 dBFS in a non-floating-point format. Use a float WAV to preserve those peaks.
 - Warning `3005` flags a nearly mono track that the EQ has widened considerably. If you hear more background noise, lower `eq_strength`.
 - `process()` now returns a `Report` with gain changes, mid and side EQ curves, peak gain reduction from the limiter, and details for each output. `report.to_dict()` returns a JSON-ready dictionary.
 - Set `measure_loudness=True` to measure integrated loudness (LUFS) and true peak (dBTP) before and after mastering. Matchering measures mono input as dual mono and each master before quantization and encoding. Clips under 400 ms can still have a true peak even when loudness is `None`.
@@ -59,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Matchering rejects non-finite audio samples and checks each master before writing any output. A damaged reference profile that causes numerical overflow now raises error `4107`.
 - Very short tracks now report `4003` or `4103` based on their length after resampling. Invalid FFT and limiter window sizes raise `ConfigError`.
 - Matchering creates missing directories for output files and previews. ([#8](https://github.com/sergree/matchering/issues/8))
+- MP3, Vorbis and Opus files decoded directly by SoundFile now trigger warning `3004` for the mix or informational message `2203` for a reference.
 - Loading a track through FFmpeg no longer fails with `4001` or `4101` when the output directory doesn't exist yet. Matchering also cleans up partial WAV files after a decoding error.
 - Each `Config` instance now gets its own default limiter settings.
 - `Config` now raises `ConfigError` immediately if `lowess_frac` exceeds 1.

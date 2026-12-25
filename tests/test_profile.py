@@ -28,6 +28,7 @@ import pytest
 import soundfile as sf
 
 import matchering
+import matchering.core
 from matchering import Config, Profile
 from matchering.log import Code, ModuleError
 from matchering.profile import ANALYSIS_FIELDS, FIELDS, FORMAT_VERSION
@@ -484,6 +485,20 @@ def test_profile_values_that_break_processing_are_rejected(audio, tmp_path, fiel
     with pytest.raises(ModuleError, match=r"^4107: "):
         process(audio.target, path, result)
     assert not result.exists()
+
+
+@pytest.mark.parametrize(("extension", "subtype"), [("mp3", "MPEG_LAYER_III"), ("ogg", "VORBIS"), ("wav", "PCM_24")])
+def test_runaway_profile_never_reaches_the_encoder(audio, tmp_path, monkeypatch, extension: str, subtype: str) -> None:
+    profile = matchering.analyze(audio.reference)
+    analysis = dataclasses.replace(profile.analyses[0], match_rms=1000.0)
+    profile = dataclasses.replace(profile, analyses=(analysis,))
+    normalized = matchering.Result(tmp_path / "normalized.wav", "FLOAT", use_limiter=False)
+    plain = matchering.Result(tmp_path / f"plain.{extension}", subtype, use_limiter=False, normalize=False)
+
+    # A regression must fail the test without sending extreme levels to a native encoder
+    monkeypatch.setattr(matchering.core, "save", lambda *args, **kwargs: pytest.fail("unexpected write"))
+    with pytest.raises(ModuleError, match=r"^4203: "):
+        matchering.process(audio.target, profile, [normalized, plain])
 
 
 def test_profile_validation_checks_each_reference_with_the_requested_settings(audio) -> None:

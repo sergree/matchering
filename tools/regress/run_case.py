@@ -125,6 +125,14 @@ def file_facts(path: Path) -> dict | None:
     }
 
 
+def input_subtype(path: Path) -> str | None:
+    try:
+        return sf.info(str(path)).subtype
+    except RuntimeError:
+        # Only FFmpeg could read this track
+        return None
+
+
 def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str], str]) -> None:
     if out.exists() and any(out.iterdir()):
         raise StandError("the output folder is not empty: stale files would pass for results")
@@ -189,6 +197,7 @@ def run_one(case: Case, shown: str, audio: Path, out: Path, hide: Callable[[str]
         "seconds": seconds,
         "version": getattr(mg, "__version__", None),
         "package": str(Path(mg.__file__).resolve().parent),
+        "input_subtypes": [input_subtype(audio / name) for name in case.files] if status == "OK" else [],
         "checks": checks,
         "files": {name: facts for name in OUTPUTS if (facts := file_facts(out / name)) is not None},
         "lowess_calls": len(spies.lowess),

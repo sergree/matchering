@@ -81,6 +81,49 @@ def test_load_accepts_every_input_kind(audio, tmp_path, kind: str, source: str) 
     assert np.array_equal(sound, expected)
 
 
+def test_lossy_messages_follow_the_audio_not_the_extension(audio, tmp_path, log, monkeypatch) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    mp3 = tmp_path / "mix.wav"
+    wav = tmp_path / "ref.mp3"
+    mp3.write_bytes(audio.target_mp3.read_bytes())
+    wav.write_bytes(audio.reference.read_bytes())
+
+    matchering.process(mp3, wav, [matchering.pcm16(tmp_path / "master.wav")])
+    assert [line[:4] for line in log.warning] == ["3004"]
+    assert not any(line.startswith("2203:") for line in log.info)
+
+    log.warning.clear()
+    matchering.process(wav, mp3, [matchering.pcm16(tmp_path / "other.wav")])
+    assert not log.warning
+    assert sum(line.startswith("2203:") for line in log.info) == 1
+
+
+@pytest.mark.parametrize(
+    ("format_", "subtype", "lossy"),
+    [
+        ("MP3", "MPEG_LAYER_III", True),
+        ("OGG", "VORBIS", True),
+        ("OGG", "OPUS", True),
+        ("WAV", "PCM_16", False),
+        ("AIFF", "PCM_24", False),
+        ("FLAC", "PCM_24", False),
+    ],
+)
+def test_lossy_messages_for_file_objects(audio, log, format_: str, subtype: str, lossy: bool) -> None:
+    if not sf.check_format(format_, subtype):
+        pytest.skip(f"libsndfile cannot encode {subtype}")
+    stream = io.BytesIO()
+    # libsndfile 1.1.0 on Windows cannot read back its own three-second Opus file
+    samples, rate = sf.read(audio.target_48k, frames=8192)
+    sf.write(stream, samples, rate, format=format_, subtype=subtype)
+    stream.seek(0)
+    matchering.load(stream, "target", "")
+    stream.seek(0)
+    matchering.load(stream, "reference", "")
+    assert [line[:4] for line in log.warning] == (["3004"] if lossy else [])
+    assert [line[:4] for line in log.info] == (["2203"] if lossy else [])
+
+
 def test_nonfinite_reference_is_rejected_even_without_eq(audio, tmp_path) -> None:
     reference = tmp_path / "nonfinite.wav"
     samples, rate = sf.read(audio.long_reference)

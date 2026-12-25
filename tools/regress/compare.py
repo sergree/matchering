@@ -68,6 +68,11 @@ FULL_SCALE = {"int16": 32768.0, "int32": 2147483648.0}
 # One PCM step, or one float32 step at full scale
 ROUNDING_STEP = {"PCM_16": 2**-15, "PCM_24": 2**-23, "FLOAT": 2**-23}
 DEFAULT_FIR_LENGTH = 4096
+LOSSY_MESSAGES = {
+    "TARGET": "3004: Presumably the TARGET audio format is lossy. "
+    "It is highly recommended to use lossless audio formats (WAV, FLAC, AIFF)",
+    "REFERENCE": "2203: Presumably the REFERENCE audio format is lossy",
+}
 NEGATIVE_ZERO_RMS = "The RMS coefficient is: -0.0000 dB"
 
 
@@ -244,6 +249,18 @@ def log_lines(folder: Path) -> list[str]:
     return text.splitlines()
 
 
+def expect_lossy_messages(lines: list[str], subtypes: list[str | None]) -> None:
+    # 2.0.6 logged these only on the FFmpeg path. Direct reads have adjacent load messages.
+    for role, subtype in zip(LOSSY_MESSAGES, subtypes, strict=True):
+        if subtype not in ("MPEG_LAYER_III", "VORBIS", "OPUS"):
+            continue
+        loaded = f"The {role} file is loaded"
+        for index in range(1, len(lines)):
+            if lines[index] == loaded and lines[index - 1].startswith(f"Loading the {role} file:"):
+                lines.insert(index, LOSSY_MESSAGES[role])
+                break
+
+
 def guarded(report: Report, name: str, check: Callable[[], None]) -> None:
     try:
         check()
@@ -276,6 +293,12 @@ def check_side(
     if meta.get("status") != "OK":
         report.fail(f"{side}: the run ended with {redact(str(meta.get('status')))} {redact(str(meta.get('error')))}")
         return lines
+    if meta.get("version") == "2.0.6" and "input_subtypes" in meta:
+        subtypes = meta["input_subtypes"]
+        if isinstance(subtypes, list) and len(subtypes) == len(LOSSY_MESSAGES):
+            expect_lossy_messages(lines, subtypes)
+        else:
+            report.fail(f"{side}: expected input subtypes for a target and one reference")
     checks = meta.get("checks")
     if not isinstance(checks, dict) or not checks:
         report.fail(f"{side}: no checks were recorded")

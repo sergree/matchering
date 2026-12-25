@@ -62,6 +62,7 @@ TARGET_ERRORS = {
     Code.ERROR_TARGET_NUM_OF_CHANNELS_IS_EXCEEDED,
     Code.ERROR_TARGET_EQUALS_REFERENCE,
     Code.ERROR_TARGET_HAS_NO_SIGNAL,
+    Code.ERROR_OUTPUT_EXCEEDS_FULL_SCALE,
 }
 REFERENCE_ERRORS = {
     Code.ERROR_REFERENCE_LOADING,
@@ -132,6 +133,8 @@ def describe(
         hint = profile_hint(references, config, track)
         if hint is not None:
             lines.append(hint)
+    if code == Code.ERROR_OUTPUT_EXCEEDS_FULL_SCALE:
+        lines.append("Omit --dont-normalize or choose a .wav output with -b 32.")
     if code in LOADING_ERRORS and ffmpeg_missing:
         lines.append(FFMPEG_HINT)
     return lines

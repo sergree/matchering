@@ -148,7 +148,7 @@ def sparse(source: Path, folder: Path, floor: float, click: float, samples: int 
 def test_normalization_reports_a_gain_above_one_for_a_quiet_master(audio, tmp_path, studio) -> None:
     # The master stays far below the ceiling, so there is nothing to calm down
     pair = (audio.target, sparse(audio.other_reference, tmp_path, 0.02, 0.9))
-    report = run(audio, studio, ("plain.wav", FLOAT, PLAIN), ("norm.wav", FLOAT, NORMALIZED), pair=pair)
+    report = run(audio, studio, ("plain.wav", "PCM_24", PLAIN), ("norm.wav", FLOAT, NORMALIZED), pair=pair)
     plain, normalized = gains(report)
     assert np.abs(studio.of("plain.wav")).max() < 0.5
     # The divisor is below one, the gain it gives is above one: the signs differ

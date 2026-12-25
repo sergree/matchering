@@ -23,6 +23,11 @@ The CLI and Python API process audio locally. They skip codes 2001
 Troubleshooting
 ---------------
 
+**3004**
+   The mix may have been compressed with a lossy codec. If you have the
+   original WAV, AIFF or FLAC, use it. Converting an MP3 to WAV won't
+   bring back the missing detail. Code 2203 refers to a reference track.
+
 **3005**
    The mix has very little stereo information. If the sides sound noisy,
    try ``--eq-strength 0.5``. See :ref:`how stereo width works <stereo-width>`.
@@ -47,3 +52,9 @@ Troubleshooting
 **4107 or 4108**
    For 4107, check the profile path and file contents. For 4108, match
    the sample rate and FFT size or :doc:`rebuild the profile <api/profiles>`.
+
+**4203**
+   A sample in a master or preview exceeds 0 dBFS. Matchering stops before
+   writing any audio for that mix. Leave peak normalization on or use a
+   :doc:`32-bit float WAV <recipes>` for the output that needs the extra
+   headroom. In the CLI, omit ``--dont-normalize`` or use WAV with ``-b 32``.
