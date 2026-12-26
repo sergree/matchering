@@ -36,18 +36,18 @@ uv run pytest
 
 The guides live in `docs/`. Edit Python docstrings to update the API reference. The message tables come from the library. Sphinx downloads and caches the link indexes for Python and NumPy.
 
-To preview changes with live reload, use Python 3.12 or later and run this from the repository root.
+Building the documentation requires Python 3.13 or later. To preview changes with live reload, run this from the repository root.
 
 ```sh
-uv run --locked --group docs sphinx-autobuild --open-browser --watch src --watch packages docs build/docs
+uv run --python 3.13 --locked --group docs sphinx-autobuild --open-browser --watch src --watch packages docs build/docs
 ```
 
 The Documentation workflow builds the site and runs the Python examples on synthetic audio. To build and check the whole site, run these commands from the repository root.
 
 ```sh
-uv run --locked --group docs sphinx-build -nW -d build/doctrees docs build/site/docs
-uv run --locked --group docs sphinx-build -W -b doctest -d build/doctrees docs build/doctest
-uv run --locked --group docs python tools/ci/build_site.py
+uv run --python 3.13 --locked --group docs sphinx-build -nW -d build/doctrees docs build/site/docs
+uv run --python 3.13 --locked --group docs sphinx-build -W -b doctest -d build/doctrees docs build/doctest
+uv run --python 3.13 --locked --group docs python tools/ci/build_site.py
 ```
 
 To try the audio player, serve the built site over HTTP. Browsers can block audio requests when you open the HTML file directly.
