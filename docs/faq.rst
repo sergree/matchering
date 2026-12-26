@@ -1,3 +1,6 @@
+:description: Learn how to prepare a mix for mastering, tame a bright result
+    and work with mono mixes and stereo reference tracks.
+
 Frequently asked questions
 ==========================
 

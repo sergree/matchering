@@ -1,0 +1,25 @@
+{% extends "!base.html" %}
+
+{% block htmltitle %}
+    <title>{{ title|striptags|e }}{% if project not in title %} | {{ project|e }} documentation{% endif %}</title>
+{% endblock %}
+
+{% block extrahead %}
+    {{ super() }}
+    {% if meta and meta.description %}
+    {% set description = meta.description.split()|join(' ') %}
+    <meta name="description" content="{{ description|e }}">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="{{ project|e }}">
+    <meta property="og:title" content="{{ title|striptags|e }}">
+    <meta property="og:url" content="{{ pageurl|e }}">
+    <meta property="og:description" content="{{ description|e }}">
+    <meta property="og:image" content="{{ site_url|e }}assets/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Matchering. Open Source Audio Matching and Mastering.">
+    <meta name="twitter:card" content="summary_large_image">
+    {% elif pagename == "genindex" %}
+    <meta name="robots" content="noindex">
+    {% endif %}
+{% endblock %}

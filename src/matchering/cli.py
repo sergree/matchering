@@ -502,8 +502,10 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     bits = sorted(set(args.bit or [16]))
     stream = sys.stderr if stream is None else stream
     ui = Interface(args, stream, stream.isatty() if live is None else live)
-    folder = Path(args.target).is_dir()
     try:
+        if not args.target or not args.reference or not args.result:
+            raise UsageError("the mix, reference and output paths cannot be empty")
+        folder = Path(args.target).is_dir()
         args.reference_folder = Path(args.reference).is_dir()
         if args.reference_folder:
             paths = folder_references(args, batch=folder)

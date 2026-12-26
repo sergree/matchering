@@ -16,7 +16,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `reference_weights_levels` and `reference_weights_frequencies` let you weight each reference independently for level matching and EQ. `process()` and `analyze()` convert NumPy scalar weights to Python numbers so a saved profile reproduces the same mix. Invalid weights raise `ModuleError` with code `4105`.
 - `analyze()` turns one or more reference tracks into a reusable `Profile`. Pass it to `process()` or save it as a `.mgprofile` file. The file stores the analysis and weights as JSON, without the audio. In a list, each profile counts as one reference and splits its weight among its tracks. Use `profile.validate(config)` to check a profile before processing a batch.
 - `Config(eq_strength=...)` adjusts the matching EQ from `0.0` (off) to `1.0` (full strength, the default). Level matching and limiter settings are independent of EQ strength.
-- Error `4203` stops export before writing any audio for a track if a master or preview exceeds 0 dBFS in a non-floating-point format. Use a float WAV to preserve those peaks.
 - Warning `3005` flags a nearly mono track that the EQ has widened considerably. If you hear more background noise, lower `eq_strength`.
 - `process()` now returns a `Report` with gain changes, mid and side EQ curves, peak gain reduction from the limiter, and details for each output. `report.to_dict()` returns a JSON-ready dictionary.
 - Set `measure_loudness=True` to measure integrated loudness (LUFS) and true peak (dBTP) before and after mastering. Matchering measures mono input as dual mono and each master before quantization and encoding. Clips under 400 ms can still have a true peak even when loudness is `None`.
@@ -34,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Earlier versions could silently clip peaks above 0 dBFS during integer export. If a master or preview exceeds that limit in a non-floating-point format, error `4203` now stops export before writing any audio for that track. Use a float WAV to preserve those peaks or enable the limiter.
+- On the [Matchering website](https://sergree.github.io/matchering/#listen), you can switch between a mix and its master or let the player alternate every six seconds.
 - Matchering now resamples audio in blocks using NumPy and the same [`kaiser_best` filter](https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18) as 2.0.6. In our [Windows benchmark](tools/measure/RESAMPLING.md), converting 15 minutes of stereo audio from 48 to 44.1 kHz took 3.32 seconds, down from 24.48. Small rounding differences are possible. Matchering no longer requires `resampy`, `numba`, or `llvmlite`.
 - Matchering now smooths EQ curves with NumPy and SciPy. On the default frequency grid, it reuses the LOWESS weights across mid and side and between tracks. Matchering no longer requires `statsmodels` or `pandas`.
 - The matching EQ now uses `scipy.interpolate.make_interp_spline` instead of the legacy `interp1d`. EQ curves and output samples matched bit for bit in regression tests.
@@ -53,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Matchering no longer exports `__title__`, `__author__`, `__credits__`, `__maintainer__`, `__email__`, `__license__`, or `__copyright__`. `matchering.__version__` now comes from the installed package metadata. When working from source, run `uv sync` or `pip install -e .` before importing Matchering.
-- The old landing page, `THOUGHTS.md`, `LIMITER_TEST.md`, `DOCKER_LINUX.md`, `DOCKER_MACOS.md`, `DOCKER_WINDOWS.md`, and `DOCKER_UPDATING.md`.
+- `THOUGHTS.md`, `LIMITER_TEST.md`, `DOCKER_LINUX.md`, `DOCKER_MACOS.md`, `DOCKER_WINDOWS.md`, and `DOCKER_UPDATING.md`.
 
 ### Fixed
 

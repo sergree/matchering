@@ -64,6 +64,7 @@ SIDE_FILES = {"run.log", "meta.json"}
 CODED_LINE = re.compile(r"^\d{4}: ")
 TIMING_LINE = re.compile(r"done in \d+\.\d+ seconds")
 NUMBERED_REFERENCE = re.compile(r"\bREFERENCE_\d+")
+LEGACY_PIECE_COUNT = re.compile(r"The (?:TARGET|REFERENCE) will be didived into [0-9]+ pieces")
 FULL_SCALE = {"int16": 32768.0, "int32": 2147483648.0}
 # One PCM step, or one float32 step at full scale
 ROUNDING_STEP = {"PCM_16": 2**-15, "PCM_24": 2**-23, "FLOAT": 2**-23}
@@ -293,12 +294,15 @@ def check_side(
     if meta.get("status") != "OK":
         report.fail(f"{side}: the run ended with {redact(str(meta.get('status')))} {redact(str(meta.get('error')))}")
         return lines
-    if meta.get("version") == "2.0.6" and "input_subtypes" in meta:
-        subtypes = meta["input_subtypes"]
-        if isinstance(subtypes, list) and len(subtypes) == len(LOSSY_MESSAGES):
-            expect_lossy_messages(lines, subtypes)
-        else:
-            report.fail(f"{side}: expected input subtypes for a target and one reference")
+    if meta.get("version") == "2.0.6":
+        # Fix only the old spelling in memory. The track role and piece count must still match.
+        lines = [line.replace("didived", "divided") if LEGACY_PIECE_COUNT.fullmatch(line) else line for line in lines]
+        if "input_subtypes" in meta:
+            subtypes = meta["input_subtypes"]
+            if isinstance(subtypes, list) and len(subtypes) == len(LOSSY_MESSAGES):
+                expect_lossy_messages(lines, subtypes)
+            else:
+                report.fail(f"{side}: expected input subtypes for a target and one reference")
     checks = meta.get("checks")
     if not isinstance(checks, dict) or not checks:
         report.fail(f"{side}: no checks were recorded")

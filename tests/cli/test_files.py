@@ -16,6 +16,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import errno
 import shutil
 from pathlib import Path
 
@@ -310,3 +311,45 @@ def test_new_report_cannot_replace_a_concurrent_writer(audio, tmp_path: Path, mo
     code, out = run(audio.target, audio.reference, tmp_path / "a.wav", "--report", report)
     assert code == 1 and "could not write" in out
     assert report.read_bytes() == b"competitor"
+
+
+@pytest.mark.parametrize("reason", [errno.EOPNOTSUPP, errno.EPERM])
+def test_no_hard_links_still_preserves_a_concurrent_output(tmp_path: Path, monkeypatch, reason: int) -> None:
+    source, result = tmp_path / "temporary", tmp_path / "master.wav"
+    source.write_bytes(b"finished")
+
+    def unsupported(*args):
+        raise OSError(reason, "no hard links")
+
+    monkeypatch.setattr(files.os, "link", unsupported)
+    files._publish_new(source, result)
+    assert result.read_bytes() == b"finished"
+    result.write_bytes(b"another writer")
+    with pytest.raises(FileExistsError):
+        files._publish_new(source, result)
+    assert result.read_bytes() == b"another writer"
+
+
+def test_failed_copy_without_hard_links_leaves_no_partial_file(tmp_path: Path, monkeypatch) -> None:
+    source, result = tmp_path / "temporary", tmp_path / "report.json"
+    source.write_bytes(b"finished")
+
+    def unsupported(*args):
+        raise OSError(errno.EOPNOTSUPP, "no hard links")
+
+    def full(src, dst):
+        dst.write(src.read(1))
+        raise OSError(errno.ENOSPC, "disk full")
+
+    monkeypatch.setattr(files.os, "link", unsupported)
+    monkeypatch.setattr(shutil, "copyfileobj", full)
+    with pytest.raises(OSError, match="disk full"):
+        files._publish_new(source, result)
+    assert not result.exists()
+
+
+@pytest.mark.parametrize("empty", [0, 1, 2])
+def test_empty_argument_does_not_select_the_current_folder(audio, tmp_path: Path, empty: int) -> None:
+    args = [str(audio.target), str(audio.reference), str(tmp_path / "master.wav")]
+    args[empty] = ""
+    assert run(*args) == (2, "error: the mix, reference and output paths cannot be empty\n")

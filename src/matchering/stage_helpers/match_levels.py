@@ -89,7 +89,7 @@ def __calculate_piece_sizes(
 ) -> tuple[int, int, int]:
     array_size = size(array)
     divisions = int(array_size / max_piece_size) + 1
-    debug(f"The {name} will be didived into {divisions} pieces")
+    debug(f"The {name} will be divided into {divisions} pieces")
 
     piece_size = int(array_size / divisions)
     debug(f"One piece of the {name} has a length of {piece_size} samples or {piece_size / sample_rate:.2f} seconds")

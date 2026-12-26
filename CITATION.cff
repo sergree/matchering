@@ -1,7 +1,7 @@
 # Keep version in sync with pyproject.toml and add date-released on release day.
 
 cff-version: 1.2.0
-message: "If you use Matchering in your research, please cite the software as follows."
+message: "If you use Matchering in your research, please cite the version you used."
 title: "Matchering"
 type: software
 authors:

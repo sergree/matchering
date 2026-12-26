@@ -32,7 +32,7 @@ uv run pytest
 
 `pytest` skips the FFmpeg tests unless `ffmpeg` is on your `PATH`. To run just those tests, use `uv run pytest -m ffmpeg`.
 
-## Preview the documentation
+## Preview the website
 
 The guides live in `docs/`. Edit Python docstrings to update the API reference. The message tables come from the library. Sphinx downloads and caches the link indexes for Python and NumPy.
 
@@ -42,14 +42,23 @@ To preview changes with live reload, use Python 3.12 or later and run this from 
 uv run --locked --group docs sphinx-autobuild --open-browser --watch src --watch packages docs build/docs
 ```
 
-The Documentation workflow builds the site and runs the Python examples on synthetic audio. To repeat the checks locally, run both commands.
+The Documentation workflow builds the site and runs the Python examples on synthetic audio. To build and check the whole site, run these commands from the repository root.
 
 ```sh
 uv run --locked --group docs sphinx-build -nW -d build/doctrees docs build/site/docs
 uv run --locked --group docs sphinx-build -W -b doctest -d build/doctrees docs build/doctest
+uv run --locked --group docs python tools/ci/build_site.py
 ```
 
-On a pull request or a push to `develop`, download the `site-preview` artifact from the workflow run, extract it and open `docs/index.html`. Only a push to `master` can publish the site to GitHub Pages. Keep generated files out of Git.
+To try the audio player, serve the built site over HTTP. Browsers can block audio requests when you open the HTML file directly.
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory build/site
+```
+
+Open [the landing page](http://127.0.0.1:8000/) or [the guides](http://127.0.0.1:8000/docs/). After editing the landing page, rerun the last build command and refresh the page. If you change `landing/analytics.js`, rebuild the guides first. They use the same script.
+
+On a pull request or a push to `develop`, you can also download the `site-preview` artifact and serve the extracted folder instead of `build/site`. Only a push to `master` can publish the site to GitHub Pages. Keep generated files out of Git.
 
 ## Check the audio
 
@@ -90,6 +99,16 @@ For class B, all test cases must stay within these limits compared with 2.0.6.
 - For user-facing changes, add an entry under `Unreleased` in the [changelog](CHANGELOG.md).
 
 You're responsible for the code you submit, including AI-generated code. Be ready to explain what changed, why, and how you tested it.
+
+## Powered by Matchering
+
+If your project uses Matchering, you can add this badge to its README.
+
+[![Powered by Matchering](images/powered-by-matchering.svg)](https://github.com/sergree/matchering)
+
+```markdown
+[![Powered by Matchering](https://raw.githubusercontent.com/sergree/matchering/master/images/powered-by-matchering.svg)](https://github.com/sergree/matchering)
+```
 
 ## License
 

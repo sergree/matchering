@@ -54,7 +54,7 @@ Homepage = "https://github.com/sergree/matchering"
 Documentation = "https://sergree.github.io/matchering/docs/"
 Changelog = "https://github.com/sergree/matchering/blob/master/CHANGELOG.md"
 "Issue Tracker" = "https://github.com/sergree/matchering/issues"
-Funding = "https://t.me/tribute/app?startapp=de85"
+Funding = "https://web.tribute.tg/d/e85"
 
 [project.scripts]
 matchering = "matchering.cli:main"

@@ -1,3 +1,6 @@
+:description: Smooth evenly spaced samples in Python with Matchering LOWESS,
+    NumPy and SciPy. See how the smoother handles gaps and outliers.
+
 Matchering LOWESS
 =================
 

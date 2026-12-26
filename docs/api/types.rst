@@ -1,3 +1,6 @@
+:description: Check which paths, binary streams, reference profiles and
+    weights you can pass to matchering.process and matchering.analyze.
+
 Reading type hints
 ==================
 

@@ -1,3 +1,6 @@
+:description: Master a mix with a reference track using the Matchering command
+    line or Python API. Export 16-bit and 24-bit WAV files in one pass.
+
 Master your first track
 =======================
 
@@ -6,8 +9,16 @@ Start with two tracks. Your **mix** is the one you want to master. Your
 Matchering uses it to adjust the level, tone and stereo width of your mix.
 Both tracks stay on your machine.
 
-Choose the command line or Python. In either example, replace ``mix.wav``
-and ``reference.wav`` with your own filenames.
+Want to hear it first? `Compare the original and the master <../#listen>`_.
+
+`Open Matchering in your browser <https://sergree.github.io/matchering-web/>`_
+or `run it locally <https://github.com/sergree/matchering-web#run-locally>`_
+for albums and longer tracks. See
+`how to master a track <https://github.com/sergree/matchering-web#how-it-works>`_
+or `compare file limits <https://github.com/sergree/matchering-web#browser-or-local>`_.
+
+Already made a master from the README or website? Skip to :ref:`listening`.
+Otherwise, replace ``mix.wav`` and ``reference.wav`` with your own filenames.
 
 .. toctree::
    :hidden:
@@ -17,6 +28,7 @@ and ``reference.wav`` with your own filenames.
    installation
    reference
    recipes
+   suno
    export
 
 .. toctree::
@@ -49,12 +61,14 @@ and ``reference.wav`` with your own filenames.
 
    codes
    faq
+   research
 
 From the command line
 ---------------------
 
 With `uv <https://docs.astral.sh/uv/getting-started/installation/>`_ installed,
-open a terminal in the folder with your tracks.
+open a terminal in the folder with your tracks. Put filenames with spaces
+in double quotes, like ``"my mix.wav"``.
 
 .. code-block:: shell
 
@@ -71,7 +85,7 @@ or browse :doc:`the full list of flags <cli>`.
 From Python
 -----------
 
-Install Matchering in your Python environment.
+Install Matchering in your project's virtual environment.
 
 .. code-block:: shell
 
@@ -113,6 +127,8 @@ The :class:`~matchering.Report` has one entry per file in ``report.results``.
 ``mg.log(print)`` shows progress, warnings and debug messages. Leave it out
 for a quiet run, or call ``mg.log()`` to turn logging off again.
 
+.. _listening:
+
 What to listen for
 ------------------
 
@@ -123,6 +139,3 @@ to win when you let it.
 
 If the balance feels off, try :doc:`a different reference <reference>`.
 If you like the sound, :doc:`use it across an album <recipes>`.
-
-Prefer a graphical interface? See
-`Matchering Web <https://github.com/sergree/matchering-web>`_.

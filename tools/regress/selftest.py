@@ -225,11 +225,19 @@ def scenarios() -> list[tuple[str, Mutation, bool, bool]]:
         expected = (LOSSY_MESSAGES["TARGET"] + "\n") * count + loaded
         path.write_text(path.read_text(encoding="utf-8").replace(loaded, expected), encoding="utf-8")
 
+    def pieces(old: Path, new: Path, count: int = 5, version: str = "2.0.6") -> None:
+        edit_meta(old / "meta.json", version=version)
+        add_log_line(old / "run.log", "The REFERENCE will be didived into 5 pieces")
+        add_log_line(new / "run.log", f"The REFERENCE_0 will be divided into {count} pieces")
+
     def as_float(side: Path) -> None:
         rewrite(side / "pcm16.wav", lambda data: data.astype(np.float32) / 32768.0, subtype="FLOAT")
 
     return [
         ("identical runs pass", lambda old, new: None, False, True),
+        ("2.0.6 misspells divided", pieces, False, True),
+        ("different piece count", lambda old, new: pieces(old, new, count=6), False, False),
+        ("misspelling outside 2.0.6", lambda old, new: pieces(old, new, version="2.1.0"), False, False),
         ("direct MP3 read adds 3004 once", lambda old, new: lossy(old, new, 1), False, True),
         ("direct MP3 read missing 3004", lambda old, new: lossy(old, new, 0), False, False),
         ("direct MP3 read repeated 3004", lambda old, new: lossy(old, new, 2), True, False),

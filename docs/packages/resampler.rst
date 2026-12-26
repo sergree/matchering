@@ -1,3 +1,6 @@
+:description: Resample mono or multichannel audio in Python with Matchering
+    Resampler. Convert a stereo NumPy array from 48 kHz to 44.1 kHz.
+
 Matchering Resampler
 ====================
 

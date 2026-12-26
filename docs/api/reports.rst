@@ -1,3 +1,6 @@
+:description: Read a Matchering report in Python or JSON. Compare loudness in
+    LUFS, check true peaks and see the limiter's peak gain reduction.
+
 Reading a report
 ================
 

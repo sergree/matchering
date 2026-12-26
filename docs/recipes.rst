@@ -1,3 +1,6 @@
+:description: Use one reference for an album, take level and EQ from different
+    tracks or export a floating-point WAV for your DAW.
+
 Recipes
 ========
 
@@ -10,12 +13,12 @@ One reference for an album
 
 Put your tracks in ``mixes/`` and keep ``reference.wav`` outside it.
 This command includes subfolders and writes 16-bit and 24-bit WAVs to
-``masters/``. Matchering analyzes the reference once per processing rate
+``exports/``. Matchering analyzes the reference once per processing rate
 and FFT size.
 
 .. code-block:: shell
 
-   matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24
+   matchering mixes/ reference.wav exports/ --recursive -b 16 -b 24
 
 Working across sessions? Save a :class:`~matchering.Profile`. It holds
 the measurements, so you can leave the reference track on the studio machine.
@@ -35,7 +38,7 @@ The call to ``save`` keeps a copy for next time.
    profile = mg.analyze("reference.wav")
    profile.save("session.mgprofile")
    for name in ("a", "b"):
-       mg.process(f"{name}.wav", profile, [mg.pcm24(f"masters/{name}.wav")])
+       mg.process(f"{name}.wav", profile, [mg.pcm24(f"exports/{name}.wav")])
 
 To use the profile at a different sample rate, analyze the original audio
 again. See :doc:`api/profiles` for a 96 kHz example.
@@ -91,19 +94,6 @@ With only ``--no-limiter``, Matchering still peak-normalizes the result.
 Master a Suno track
 -------------------
 
-Use the highest-quality export you have. Start with the default EQ strength.
-
-.. code-block:: shell
-
-   matchering suno.wav reference.wav trial.wav --preview --report trial.json
-
-Compare the preview with the same passage in the original at a similar
-listening level. Listen to cymbal hits and the "s" sounds in the vocals.
-If they sound harsher in the master, try ``--eq-strength 0.5``. Give both
-the master and the report new names, such as ``gentler.wav`` and
-``gentler.json``. If the original already sounds brittle, try a darker
-reference. Mastering can't separate a glitch from the instrument that
-plays over it.
-
-To check loudness and peak gain reduction, open ``trial.json`` with
-:ref:`the Python example for CLI reports <cli-reports>`.
+Start with a high-quality export and a finished track with a similar
+arrangement. Follow :doc:`the Suno walkthrough <suno>` to compare two
+EQ settings on the same chorus.
