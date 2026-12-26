@@ -1,3 +1,6 @@
+:description: Choose a reference track for mastering by comparing bass,
+    arrangement and stereo width. Listen to the results at the same volume.
+
 Choosing a reference
 ====================
 

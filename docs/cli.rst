@@ -1,3 +1,6 @@
+:description: Master a track or a folder from the command line. Combine
+    references, adjust EQ strength, listen to previews and save a JSON report.
+
 Command line
 ============
 

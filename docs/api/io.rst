@@ -1,3 +1,6 @@
+:description: Load and check audio in Python, route Matchering log messages to
+    your own handler and catch processing errors with ModuleError.
+
 Audio input and logging
 =======================
 

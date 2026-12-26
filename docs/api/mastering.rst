@@ -1,3 +1,6 @@
+:description: Call matchering.process in Python to master audio with a
+    reference track. Export multiple WAV files and previews in one pass.
+
 Mastering
 =========
 

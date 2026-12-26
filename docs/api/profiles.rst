@@ -1,3 +1,7 @@
+:description: Analyze one or more reference tracks in Python. Save the
+    measurements in a .mgprofile file and reuse them without the original
+    audio.
+
 Reference profiles
 ==================
 

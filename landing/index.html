@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matchering | Free Audio Mastering with a Reference Track</title>
+  <meta name="description" content="Master a track in your browser or a whole album locally. The player lets you compare “Wakaru Kana” by ONOMARIKO before and after mastering.">
+  <link rel="canonical" href="https://sergree.github.io/matchering/">
+  <meta name="theme-color" content="#fed535">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/favicon-32x32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="assets/favicon-16x16.png" sizes="16x16" type="image/png">
+  <link rel="icon" href="assets/android-chrome-192x192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="mask-icon" href="assets/safari-pinned-tab.svg" color="#fed535">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Matchering | Open Source Audio Matching and Mastering">
+  <meta property="og:url" content="https://sergree.github.io/matchering/">
+  <meta property="og:description" content="Master your mix with a reference track in your browser. The player lets you compare “Wakaru Kana” by ONOMARIKO before and after mastering.">
+  <meta property="og:image" content="https://sergree.github.io/matchering/assets/share.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Matchering. Open Source Audio Matching and Mastering.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://sergree.github.io/matchering/assets/share.png">
+  <meta name="twitter:image:alt" content="Matchering. Open Source Audio Matching and Mastering.">
+  <link rel="preload" href="fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="player.js"></script>
+  <script defer src="site.js"></script>
+  <script defer src="analytics.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Matchering",
+    "url": "https://sergree.github.io/matchering/",
+    "description": "Open source audio matching and mastering with a reference track.",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "author": {"@type": "Person", "name": "Sergey Grishakov", "url": "https://github.com/sergree"},
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "downloadUrl": "https://pypi.org/project/matchering/",
+    "sameAs": "https://github.com/sergree/matchering",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+  }
+  </script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke-linejoin="round" d="M7 4v16l13-8Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-14-2 18"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.02 1.76 2.69 1.25 3.35.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.12-3.04 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.64 1.58.24 2.75.12 3.04a4.43 4.43 0 0 1 1.19 3.08c0 4.42-2.69 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.15c0 .31.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></symbol>
+  </svg>
+  <a class="skip" href="#listen">Skip to the audio player</a>
+  <header>
+    <nav aria-label="Main">
+      <a class="mark" href="#top" aria-label="Matchering home"></a>
+      <a href="#listen">Listen</a>
+      <a href="#start">Get started</a>
+      <a href="#developers">Developers</a>
+      <a class="docs" href="docs/"><svg aria-hidden="true"><use href="#i-book"/></svg> Docs</a>
+      <a class="github" href="https://github.com/sergree/matchering"><svg aria-hidden="true"><use href="#i-github"/></svg> GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <canvas id="waves" aria-hidden="true"></canvas>
+      <h1><strong>Match</strong>ering</h1>
+      <p class="tagline">Open Source Audio Matching and Mastering</p>
+      <p class="intro">Give it your mix and a reference track. <span>Get a mastered WAV.</span></p>
+    </div>
+
+    <div class="wrap">
+      <aside class="proof">
+        <a href="https://www.youtube.com/watch?v=wZRV2H4PK0Q&amp;t=1061s" title="Benn Jordan's blind test of Matchering 2.0 (2024)" aria-label="Benn Jordan's 2024 blind test of Matchering 2.0 on YouTube. 472 listeners, seven masters.">Blind test. 472 listeners. Seven masters.<svg aria-hidden="true"><use href="#i-out"/></svg></a>
+        <span>Matchering 2.0 finished behind only two professional mastering engineers.</span>
+      </aside>
+
+      <section id="listen" aria-label="Compare the original and the master">
+        <!-- Keep Sergree and ONOMARIKO together -->
+        <div class="track-pair">
+          <article class="track" id="the-artist" itemscope itemtype="https://schema.org/MusicRecording"
+               data-clip="sergree-the-artist" aria-labelledby="sergree-the-artist-title"
+               data-seconds="69.2134" data-margin="0"
+               data-peaks="haOGloaGiZR8h4O76KHV26XU1rjVysfZt7vYsMvfsMzbutjLmcfHsMazu8yqvc+r0LtjQ1yQcXppbmtePV9CiaHEz6S+xaPMwJSxX31/cn1saESGfoXZrnaGeHt9dnt4WY2tzZV8gnp0f4p1fpGT0JhybWZeRmZfeF5yf4mGdH1sdXRydneMwZZpbWxuZG1sdJyRm7Soc6qYl2WCeXSZmHKej5eLmpdug4p7hYiPdZR9hn2JeHqJgXeRiIqRlJWXlYZ0k7/jwcHctrvMi8HKncDKvs7Vxta+zM+2zcmq3NWs29KsycSn0MW02r6/5MLK3rew4rvP0n1oc3Fwh2Jib2p1xah+fHOBf298b3uFlHyIdXh8KGtqXl+Apfji5P/IvP/O8f/i9fbv3+fg2evr5Mn07dP477/139by7uHj9fE=">
+            <a class="record" href="https://www.youtube.com/sergree" target="_blank" rel="noopener">
+              <span class="sleeve"><img itemprop="image" src="assets/sergree-the-artist.webp" alt="" width="512" height="512"></span>
+              <div class="credit">
+                <h2 id="sergree-the-artist-title" itemprop="name">The Artist</h2>
+                <span class="artist" itemprop="byArtist" itemscope itemtype="https://schema.org/Person"><span itemprop="name">Sergree</span> <svg aria-hidden="true"><use href="#i-out"/></svg><span class="sr"> on YouTube (opens in a new tab)</span></span>
+              </div>
+            </a>
+            <p class="files">Open the <a href="audio/sergree-the-artist-original.mp3">original</a> or the <span itemprop="audio" itemscope itemtype="https://schema.org/AudioObject"><a itemprop="contentUrl" href="audio/sergree-the-artist-master.mp3">master</a></span> (MP3).</p>
+          </article>
+          <article class="track" id="wakaru-kana" itemscope itemtype="https://schema.org/MusicRecording"
+               data-clip="onomariko-wakaru-kana" aria-labelledby="onomariko-wakaru-kana-title"
+               data-seconds="64.0000" data-margin="0"
+               data-peaks="p7KyqqafcK2SrqC6xau1s62traafiamimqSBj2tWcGS+kMO2s6eCoJCWk5GFYV2VbENaX19ZaE1OKDE+OSUXJkU1OGNQSEpMRkJKTl1+qre4c1CFfEqlbINpTlBqbJNag0uGgHdohoGMiW25trrFv6S9wrvAwsnP1MDD1MvXxdrZ4b45mJbg39Hd2sfs0762283N39vH0N/V493BsMblv+TUx83P1Mzu1LPK7+Hcz8TEyeav5bDQ4fDOs9/Gwsrm2tnh1c7V5cfdyr7P6NCy583nz+zd0urhy8vpzOXW1uno3dTu0uDb5NTr4srKsuzN5dC11/XZ0OnIsMrzydDezsjZ9NfirNjv9dC9/8q2vNXd1+jj1dD+5vzk4evt183Wqse928W1fTUpJygkRSYTFxQ2N1U4LCsiHhsVDQIzbUE=">
+            <div class="record">
+              <span class="sleeve"><img itemprop="image" src="assets/onomariko-wakaru-kana.webp" alt="" width="512" height="512"></span>
+              <div class="credit">
+                <h2 id="onomariko-wakaru-kana-title" itemprop="name"><a href="https://suno.com/song/f9d6480f-922d-456a-a430-aed6ee073790" target="_blank" rel="noopener" aria-label="Wakaru Kana on Suno (opens in a new tab)">Wakaru Kana</a></h2>
+                <div itemprop="byArtist" itemscope itemtype="https://schema.org/Person">
+                  <a class="artist" itemprop="url" href="https://suno.com/@onomariko" target="_blank" rel="noopener"><span itemprop="name">ONOMARIKO</span> <svg aria-hidden="true"><use href="#i-out"/></svg><span class="sr"> on Suno (opens in a new tab)</span></a>
+                </div>
+              </div>
+            </div>
+            <p class="files">Open the <a href="audio/onomariko-wakaru-kana-original.mp3">original</a> or the <span itemprop="audio" itemscope itemtype="https://schema.org/AudioObject"><a itemprop="contentUrl" href="audio/onomariko-wakaru-kana-master.mp3">master</a></span> (MP3).</p>
+          </article>
+        </div>
+        <div class="settings" hidden>
+          <label title="Pick A or B to stop automatic switching.">
+            <input id="auto" type="checkbox" role="switch" checked>
+            <span>Auto A/B every 6s</span>
+          </label>
+        </div>
+      </section>
+
+      <template id="player">
+        <div class="transport">
+          <button class="play" aria-label="Play">
+            <svg aria-hidden="true" class="start"><use href="#i-play"/></svg><svg aria-hidden="true" class="stop"><use href="#i-pause"/></svg><span class="spinner"></span>
+          </button>
+          <div class="timeline">
+            <canvas class="waveform" aria-hidden="true"></canvas>
+            <input class="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position">
+            <div class="times" aria-hidden="true">
+              <span class="elapsed">0:00</span>
+              <span class="status"></span>
+              <span class="duration"></span>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <div class="versions" role="group" aria-label="Compare versions">
+            <button type="button" aria-pressed="false"><span>A</span> Original</button>
+            <button type="button" aria-pressed="true"><span>B</span> Mastered</button>
+          </div>
+        </div>
+        <div class="sr announcement" role="status"></div>
+      </template>
+
+      <section id="start">
+        <div>
+          <h2>Master your own track</h2>
+          <p>Runs on your device with WebAssembly. No audio uploads.</p>
+        </div>
+        <div class="setup">
+          <a id="web" href="https://sergree.github.io/matchering-web/">Master in your browser <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+          <button class="copy" data-copy="web" aria-label="Copy link to Matchering Web" title="Copy link to Matchering Web" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg><svg aria-hidden="true"><use href="#i-check"/></svg></button>
+        </div>
+        <div class="local">
+          <h3>Master an album with another album</h3>
+          <p><a href="https://github.com/sergree/matchering-web#run-locally">Run locally with uvx or Docker <svg aria-hidden="true"><use href="#i-out"/></svg></a> for albums and longer tracks. Drop your mixes on the left and your references on the right. Each mix gets its own master.</p>
+        </div>
+        <p class="free">Both versions are free. No account or subscription needed.</p>
+      </section>
+
+      <section class="guide" aria-labelledby="tips">
+        <div>
+          <h2 id="tips">What makes a good reference?</h2>
+          <p>Pick a finished track with the sound you want. Matchering uses it to adjust the level, tonal balance and stereo width of your mix.</p>
+          <a href="docs/reference.html">Choose a reference <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <div>
+          <h2>Made a track in Suno?</h2>
+          <p>Start with your best export. Compare the same chorus at the same volume. Pay attention to the kick, the vocal and the cymbals.</p>
+          <a href="docs/suno.html">Master a Suno track <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+      </section>
+
+      <div class="integrations">
+        <h2>Used by</h2>
+        <a href="https://github.com/Anjok07/ultimatevocalremovergui">Ultimate Vocal Remover <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+        <a href="https://www.songmastr.com/">Songmastr <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+        <a href="https://mvsep.com/en">MVSEP <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+      </div>
+    </div>
+
+    <div class="dev" id="developers">
+      <div class="wrap">
+        <section class="cli">
+          <div>
+            <p class="eyebrow"><svg aria-hidden="true"><use href="#i-terminal"/></svg> Command line</p>
+            <h2>Two albums.<br>One command.</h2>
+            <p>Five mixes by ONOMARIKO. Eight tracks by YOASOBI as references. Matchering gives each reference equal weight and writes one 16-bit WAV per mix.</p>
+            <p><a href="https://docs.astral.sh/uv/getting-started/installation/">Install uv</a>, then use your own folder names. Mixes first, references second. Choose a new or empty folder for the masters.</p>
+            <a href="docs/cli.html#folders">Explore the CLI <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+          <div class="terminal">
+            <div class="command">
+              <code id="command">uvx matchering <span>onomariko_album/</span> <span>yoasobi_album/</span> masters/</code>
+              <button class="copy" data-copy="command" aria-label="Copy command" title="Copy command" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg><svg aria-hidden="true"><use href="#i-check"/></svg></button>
+            </div>
+            <object type="image/svg+xml" data="assets/album.svg" width="640" height="332" aria-label="CLI demo. Matchering masters five tracks by ONOMARIKO using eight YOASOBI tracks as references."></object>
+            <div class="demo">
+              <button id="replay" hidden><svg aria-hidden="true"><use href="#i-play"/></svg> <span>Play demo</span></button>
+              <input id="demo-position" type="range" min="0" max="100" step="0.1" value="0" aria-label="Demo position (percent)" hidden>
+              <span class="music">Music by <a href="https://suno.com/@onomariko" target="_blank" rel="noopener">ONOMARIKO <svg aria-hidden="true"><use href="#i-out"/></svg><span class="sr"> on Suno (opens in a new tab)</span></a></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="python">
+          <div>
+            <p class="eyebrow"><svg aria-hidden="true"><use href="#i-code"/></svg> Python</p>
+            <h2>Add mastering to your app.</h2>
+            <p>Master tracks locally with a single Python call. No API keys, no per-track fees.</p>
+            <p>Free and open source under the <a href="https://github.com/sergree/matchering/blob/master/LICENSE">GNU GPLv3 or later</a>.</p>
+            <div class="links"><a href="docs/#from-python">Quick start <svg aria-hidden="true"><use href="#i-arrow"/></svg></a> <a href="docs/api/mastering.html">API</a> <a href="https://pypi.org/project/matchering/">PyPI <svg aria-hidden="true"><use href="#i-out"/></svg></a></div>
+          </div>
+          <div class="snippet">
+            <div class="command"><code id="install">python -m pip install matchering</code><button class="copy" data-copy="install" aria-label="Copy install command" title="Copy install command" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg><svg aria-hidden="true"><use href="#i-check"/></svg></button></div>
+            <pre><code><b>import</b> matchering <b>as</b> mg
+
+mg.process(
+    target=<i>"mix.wav"</i>,
+    reference=<i>"reference.wav"</i>,
+    results=[
+        mg.pcm16(<i>"master-16.wav"</i>),
+        mg.pcm24(<i>"master-24.wav"</i>),
+    ],
+)</code></pre>
+            <p class="export-note">16-bit and 24-bit WAVs use <a href="docs/export.html#dither">dither by default</a>.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="research wrap">
+      <h2>In research</h2>
+      <p>Researchers at MIT and Netflix used Matchering to
+        <a href="https://openaccess.thecvf.com/content/CVPR2024/papers/Singh_Looking_Similar_Sounding_Different_Leveraging_Counterfactual_Cross-Modal_Pairs_for_Audiovisual_CVPR_2024_paper.pdf#page=8">simulate dubbing</a>.
+        Researchers at Sony used it to <a href="https://arxiv.org/html/2506.16889v3">evaluate a mastering method</a>.</p>
+      <a href="docs/research.html">Browse the papers <svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap credits">
+      <div class="author">
+        <img src="assets/sergree.png" alt="" width="60" height="60" loading="lazy">
+        <div>Created and maintained by <a href="https://github.com/sergree">Sergree</a>
+          <p>With help from <a href="https://github.com/sergree/matchering/graphs/contributors">contributors</a> and <a href="https://github.com/sergree/matchering/blob/master/SUPPORTERS.md">supporters</a>.</p>
+        </div>
+      </div>
+      <a href="https://web.tribute.tg/d/e85">Support Matchering on Tribute <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+    </div>
+    <div class="wrap footnotes">
+      <span>This is the only official Matchering website.</span>
+      <a href="docs/faq.html">FAQ</a>
+      <a href="https://github.com/sergree/matchering/blob/master/PRESS.md">Press</a>
+      <a href="https://github.com/sergree/matchering">GitHub</a>
+      <a href="https://sergree.github.io/whatbpm/">WhatBPM <svg aria-hidden="true"><use href="#i-out"/></svg></a>
+    </div>
+  </footer>
+  <span id="notice" role="status"></span>
+</body>
+</html>

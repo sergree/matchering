@@ -1,3 +1,6 @@
+:description: Run Matchering with uvx or install the Python library with uv or
+    pip. Check your installation and find out when you need FFmpeg.
+
 Installation
 ============
 

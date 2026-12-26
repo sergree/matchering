@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- On the [Matchering website](https://sergree.github.io/matchering/#listen), you can switch between a mix and its master or let the player alternate every six seconds.
 - Matchering now resamples audio in blocks using NumPy and the same [`kaiser_best` filter](https://github.com/bmcfee/resampy/blob/0.4.3/resampy/filters.py#L10-L18) as 2.0.6. In our [Windows benchmark](tools/measure/RESAMPLING.md), converting 15 minutes of stereo audio from 48 to 44.1 kHz took 3.32 seconds, down from 24.48. Small rounding differences are possible. Matchering no longer requires `resampy`, `numba`, or `llvmlite`.
 - Matchering now smooths EQ curves with NumPy and SciPy. On the default frequency grid, it reuses the LOWESS weights across mid and side and between tracks. Matchering no longer requires `statsmodels` or `pandas`.
 - The matching EQ now uses `scipy.interpolate.make_interp_spline` instead of the legacy `interp1d`. EQ curves and output samples matched bit for bit in regression tests.
@@ -53,7 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Matchering no longer exports `__title__`, `__author__`, `__credits__`, `__maintainer__`, `__email__`, `__license__`, or `__copyright__`. `matchering.__version__` now comes from the installed package metadata. When working from source, run `uv sync` or `pip install -e .` before importing Matchering.
-- The old landing page, `THOUGHTS.md`, `LIMITER_TEST.md`, `DOCKER_LINUX.md`, `DOCKER_MACOS.md`, `DOCKER_WINDOWS.md`, and `DOCKER_UPDATING.md`.
+- `THOUGHTS.md`, `LIMITER_TEST.md`, `DOCKER_LINUX.md`, `DOCKER_MACOS.md`, `DOCKER_WINDOWS.md`, and `DOCKER_UPDATING.md`.
 
 ### Fixed
 

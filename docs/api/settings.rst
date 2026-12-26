@@ -1,3 +1,6 @@
+:description: Set EQ strength and sample rate with matchering.Config in
+    Python. Tune the limiter or turn it off for a single output.
+
 Processing settings
 ===================
 

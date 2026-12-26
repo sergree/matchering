@@ -6,6 +6,7 @@ from matchering import Code
 from matchering.log import explanations
 
 project = "Matchering"
+copyright = "2016-2027 Sergree"
 release = metadata.version("matchering")
 version = release
 extensions = [
@@ -37,10 +38,14 @@ rst_epilog = f"""
 
 html_theme = "furo"
 html_title = f"Matchering {release}"
-html_baseurl = "https://sergree.github.io/matchering/docs/"
+site_url = "https://sergree.github.io/matchering/"
+html_baseurl = f"{site_url}docs/"
+html_context = {"site_url": site_url}
+templates_path = ["_templates"]
 html_logo = "../images/logo.png"
 html_favicon = "_static/favicon.png"
-html_static_path = ["_static"]
+html_static_path = ["_static", "../landing/analytics.js"]
+html_js_files = [("analytics.js", {"defer": "defer"})]
 html_css_files = ["matchering.css"]
 html_copy_source = False
 # Keep search local to the index so it also works in a downloaded preview
@@ -113,7 +118,14 @@ def resolve_array_like(app, env, node, contnode):
         node["reftype"] = "data"
 
 
+def canonical_home(app, pagename, templatename, context, doctree):
+    """Use the directory URL for the documentation home page."""
+    if pagename == "index":
+        context["pageurl"] = app.config.html_baseurl
+
+
 def setup(app):
     """Build the message tables and resolve ArrayLike before Intersphinx runs."""
+    app.connect("html-page-context", canonical_home)
     app.connect("source-read", append_codes)
     app.connect("missing-reference", resolve_array_like, priority=400)

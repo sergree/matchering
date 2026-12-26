@@ -1,5 +1,3 @@
-[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://t.me/tribute/app?startapp=de85)
-
 # ![Matchering Logo](https://raw.githubusercontent.com/sergree/matchering/master/images/logo.png)
 
 [![License](https://img.shields.io/pypi/l/matchering.svg)](https://pypi.python.org/pypi/matchering/)
@@ -61,3 +59,7 @@ TODO: Update:
 - SUPPORTERS.md
 - Landing page
 - This file
+
+---
+
+[Support Matchering on Tribute](https://web.tribute.tg/d/e85)

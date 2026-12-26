@@ -1,8 +1,8 @@
-[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)][Tribute]
-
 # Supporters
 
 You keep our ship afloat.
+
+[Support Matchering on Tribute][Tribute]
 
 ## Coffee
 
@@ -80,4 +80,4 @@ Special thanks to the members and the staff of the **[AudioSEX - Professional Au
 
 [BMC]: https://www.buymeacoffee.com/sergree
 [Boosty]: https://boosty.to/sergree
-[Tribute]: https://t.me/tribute/app?startapp=de85
+[Tribute]: https://web.tribute.tg/d/e85

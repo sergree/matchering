@@ -1,3 +1,6 @@
+:description: Use one reference for an album, take level and EQ from different
+    tracks or export a floating-point WAV for your DAW.
+
 Recipes
 ========
 
@@ -91,19 +94,6 @@ With only ``--no-limiter``, Matchering still peak-normalizes the result.
 Master a Suno track
 -------------------
 
-Use the highest-quality export you have. Start with the default EQ strength.
-
-.. code-block:: shell
-
-   matchering suno.wav reference.wav trial.wav --preview --report trial.json
-
-Compare the preview with the same passage in the original at a similar
-listening level. Listen to cymbal hits and the "s" sounds in the vocals.
-If they sound harsher in the master, try ``--eq-strength 0.5``. Give both
-the master and the report new names, such as ``gentler.wav`` and
-``gentler.json``. If the original already sounds brittle, try a darker
-reference. Mastering can't separate a glitch from the instrument that
-plays over it.
-
-To check loudness and peak gain reduction, open ``trial.json`` with
-:ref:`the Python example for CLI reports <cli-reports>`.
+Start with a high-quality export and a finished track with a similar
+arrangement. Follow :doc:`the Suno walkthrough <suno>` to compare two
+EQ settings on the same chorus.

@@ -1,3 +1,6 @@
+:description: Choose a sample rate, bit depth and file format for your master.
+    Learn when Matchering applies dither and how to turn it off.
+
 Export settings
 ===============
 

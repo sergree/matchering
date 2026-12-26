@@ -1,3 +1,6 @@
+:description: Look up a four-digit Matchering code to track progress,
+    understand a warning or find out why a track failed to load.
+
 Message codes
 =============
 

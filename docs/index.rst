@@ -1,3 +1,6 @@
+:description: Master a mix with a reference track using the Matchering command
+    line or Python API. Export 16-bit and 24-bit WAV files in one pass.
+
 Master your first track
 =======================
 
@@ -6,8 +9,13 @@ Start with two tracks. Your **mix** is the one you want to master. Your
 Matchering uses it to adjust the level, tone and stereo width of your mix.
 Both tracks stay on your machine.
 
-Choose the command line or Python. In either example, replace ``mix.wav``
-and ``reference.wav`` with your own filenames.
+Want to hear it first? `Compare the original and the master <../#listen>`_.
+
+`Open Matchering in your browser <https://sergree.github.io/matchering-web/>`_
+or `run it locally <https://github.com/sergree/matchering-web#run-locally>`_ for albums.
+
+Prefer the command line or Python? In the examples below, replace
+``mix.wav`` and ``reference.wav`` with your own filenames.
 
 .. toctree::
    :hidden:
@@ -17,6 +25,7 @@ and ``reference.wav`` with your own filenames.
    installation
    reference
    recipes
+   suno
    export
 
 .. toctree::
@@ -49,6 +58,7 @@ and ``reference.wav`` with your own filenames.
 
    codes
    faq
+   research
 
 From the command line
 ---------------------
@@ -123,6 +133,3 @@ to win when you let it.
 
 If the balance feels off, try :doc:`a different reference <reference>`.
 If you like the sound, :doc:`use it across an album <recipes>`.
-
-Prefer a graphical interface? See
-`Matchering Web <https://github.com/sergree/matchering-web>`_.

@@ -19,6 +19,7 @@ desktop.ini
 *.wav
 *.flac
 *.mp3
+!/landing/audio/*.mp3
 *.aif
 *.aiff
 *.pkf
