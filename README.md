@@ -1,35 +1,63 @@
-# ![Matchering Logo](https://raw.githubusercontent.com/sergree/matchering/master/images/logo.png)
+<p align="center">
+  <a href="https://sergree.github.io/matchering/"><img src="https://raw.githubusercontent.com/sergree/matchering/master/images/logo.png" alt="Matchering"></a>
+</p>
 
-[![License](https://img.shields.io/pypi/l/matchering.svg)](https://pypi.python.org/pypi/matchering/)
-[![PyPI Version](https://badge.fury.io/py/matchering.svg)](https://badge.fury.io/py/matchering)
-[![PyPI Python Versions](https://img.shields.io/pypi/pyversions/matchering.svg)](https://pypi.python.org/pypi/matchering/)
-[![Mentioned in Awesome Python](https://awesome.re/mentioned-badge.svg)](https://github.com/vinta/awesome-python)
+<p align="center">
+  <a href="https://github.com/sergree/matchering/blob/master/LICENSE"><img src="https://img.shields.io/pypi/l/matchering" alt="License"></a>
+  <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/v/matchering" alt="PyPI"></a>
+  <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/pyversions/matchering" alt="Python versions"></a>
+</p>
+
+Free, open source audio mastering. Pick a reference track you love. Matchering uses it as a guide for loudness, tonal balance and stereo width.
+
+- **[Master in your browser](https://sergree.github.io/matchering-web/)** with WebAssembly. No install. Your audio stays on your device.
+- **[Run locally](https://github.com/sergree/matchering-web#run-locally)** to master an entire album with another album.
+- **[Read the docs](https://sergree.github.io/matchering/docs/)** for the command line and Python API.
+
+In [Benn Jordan's 2024 blind test](https://www.youtube.com/watch?v=wZRV2H4PK0Q&t=1061s), 472 listeners rated seven masters of one song. Only two professional mastering engineers scored higher than Matchering.
 
 ## Command line
 
-Pick a mix and a reference. [uv](https://docs.astral.sh/uv/) takes care of the installation.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/), open a terminal in the folder with your tracks and use your own filenames. Mix first, reference second, master last.
 
-```console
+```sh
 uvx matchering mix.wav reference.wav master.wav
 ```
 
-Master a whole album with one reference. This keeps the folder structure, exports 16-bit and 24-bit WAVs, and saves a preview of each track.
+### Two albums. One command.
 
-```console
-uvx matchering mixes/ ref.wav masters/ --recursive -b 16 -b 24 --preview
+<p align="center">
+  <a href="https://sergree.github.io/matchering/#developers"><img src="https://raw.githubusercontent.com/sergree/matchering/master/images/album.svg" alt="Matchering masters five tracks by ONOMARIKO using eight YOASOBI tracks as references."></a>
+</p>
+
+```sh
+uvx matchering onomariko_album/ yoasobi_album/ masters/
 ```
 
-Matchering applies TPDF dither to 16-bit and 24-bit PCM masters by default. This changes the least significant bits of the samples. To turn it off, use `--no-dither` or pass `dither=False` to `pcm16()`, `pcm24()`, or `Result` in Python.
+Use your own folders and pick a new or empty one for the masters. Here, all eight references count equally for each mix. Five mixes in, five 16-bit WAVs out.
 
-Run `uvx matchering --help` for all options. To install the `matchering` command, use `uv tool install matchering` or `pipx install matchering`.
+Compare [Wakaru Kana](https://sergree.github.io/matchering/#wakaru-kana) by [ONOMARIKO](https://suno.com/@onomariko) before and after mastering.
 
-Format support depends on your version of libsndfile. [FFmpeg](https://www.ffmpeg.org/download.html) can decode additional input formats.
+### Keep a reference handy
+
+Save a reference profile once. Next time, use it in place of the original audio.
+
+```sh
+uvx matchering profile reference.wav -o studio.mgprofile
+uvx matchering mix.wav studio.mgprofile studio.wav
+```
+
+[Blend references](https://sergree.github.io/matchering/docs/recipes.html#two-references) to take the level from one track and the EQ from another. See the [CLI guide](https://sergree.github.io/matchering/docs/cli.html) or run `uvx matchering --help`.
 
 ## Python
 
-Install Matchering with `python -m pip install matchering`. Run this in the folder with your mix and reference to export 16-bit and 24-bit WAVs in one pass.
+Use Python 3.11 or later.
 
-Choose fresh names for both masters. The Python API overwrites existing files.
+```sh
+python -m pip install matchering
+```
+
+Export 16-bit and 24-bit WAVs in one pass. Choose fresh output names. The Python API overwrites existing files.
 
 ```python
 import matchering as mg
@@ -46,20 +74,28 @@ report = mg.process(
 )
 ```
 
-`mg.log(print)` shows progress, warnings and debug messages. Leave it out for a quiet run.
+Leave out `mg.log(print)` for a quiet run. [Explore the examples](https://github.com/sergree/matchering/tree/master/examples) or [read the API reference](https://sergree.github.io/matchering/docs/api/mastering.html).
 
-[More Python examples](examples/) cover album mastering, multiple references, export formats and EQ comparisons.
+Matchering applies TPDF dither to 16-bit and 24-bit PCM masters by default. This changes the samples' least significant bits. To turn it off, use `--no-dither` or pass `dither=False` to `pcm16()`, `pcm24()` or `Result`.
 
-In progress...
+In our [Windows 11 benchmark](https://github.com/sergree/matchering/blob/master/tools/measure/BASELINE.md), a five-minute mix took 4.6 seconds and used 1.13 GiB of RAM at peak without previews.
 
-TODO: Update:
+## Used by
 
-- DOCKER.md
-- PRESS.md
-- SUPPORTERS.md
-- Landing page
-- This file
+[Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui), [Songmastr](https://www.songmastr.com/), [MVSEP](https://mvsep.com/en) and [Claude AI Music Skills](https://github.com/bitwize-music-studio/claude-ai-music-skills) use Matchering.
+
+[openDAW](https://github.com/andremichelle/openDAW/tree/main/crates/matchering) and [YuE2-Studio](https://github.com/timoncool/YuE2-Studio) have Rust ports of the algorithm.
+
+Building something with Matchering? [Add a badge](https://github.com/sergree/matchering/blob/master/CONTRIBUTING.md#powered-by-matchering) to your project.
+
+## Citation
+
+If you use Matchering in your research, please cite the version you used. See [CITATION.cff](https://github.com/sergree/matchering/blob/master/CITATION.cff).
+
+[Research](https://sergree.github.io/matchering/docs/research.html) | [Press](https://github.com/sergree/matchering/blob/master/PRESS.md) | [Changelog](https://github.com/sergree/matchering/blob/master/CHANGELOG.md) | [Contributing](https://github.com/sergree/matchering/blob/master/CONTRIBUTING.md)
 
 ---
 
-[Support Matchering on Tribute](https://web.tribute.tg/d/e85)
+**[Support Matchering on Tribute](https://web.tribute.tg/d/e85)**
+
+[Thank you to our supporters](https://github.com/sergree/matchering/blob/master/SUPPORTERS.md)

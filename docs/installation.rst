@@ -56,8 +56,9 @@ install either one separately if you only need that part of the algorithm.
 Audio formats
 -------------
 
-Start with two different mono or stereo WAV files. SoundFile reads and
-writes audio through libsndfile. The available formats depend on your build.
+Start with two different mono or stereo WAV files.
+`SoundFile <https://python-soundfile.readthedocs.io/>`_ reads and writes audio
+through libsndfile. The available formats depend on your build.
 On Linux, if the loader reports a missing libsndfile, install the system
 package (``libsndfile1`` on Debian and Ubuntu).
 

@@ -43,6 +43,7 @@ Using a reference album
 Five mixes and eight references give you five masters. Each mix uses
 the same blend of all eight references, with equal weight for each track.
 The track numbers can be different.
+`See the five-track ONOMARIKO demo <../#developers>`_.
 
 Matchering reads audio files directly inside ``references/`` in filename
 order, ignoring case. It skips subfolders, dotfiles, cover art and

@@ -100,6 +100,16 @@ For class B, all test cases must stay within these limits compared with 2.0.6.
 
 You're responsible for the code you submit, including AI-generated code. Be ready to explain what changed, why, and how you tested it.
 
+## Powered by Matchering
+
+If your project uses Matchering, you can add this badge to its README.
+
+[![Powered by Matchering](images/powered-by-matchering.svg)](https://github.com/sergree/matchering)
+
+```markdown
+[![Powered by Matchering](https://raw.githubusercontent.com/sergree/matchering/master/images/powered-by-matchering.svg)](https://github.com/sergree/matchering)
+```
+
 ## License
 
 By contributing, you agree to license your contributions under [GPL-3.0-or-later](LICENSE).

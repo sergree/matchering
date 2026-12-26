@@ -47,6 +47,6 @@ workstation (DAW) and match their playback levels.
 Like the tone of one and the loudness of the other?
 :ref:`Use separate references for level and EQ <two-references>`.
 
-Even in `Benn Jordan's blind test <https://www.youtube.com/watch?v=wZRV2H4PK0Q>`_,
+Even in `Benn Jordan's blind test <https://www.youtube.com/watch?v=wZRV2H4PK0Q&t=1061s>`_,
 finding a suitable reference took some work. It's worth auditioning a few
 before changing the settings.
