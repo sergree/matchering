@@ -31,7 +31,7 @@ from . import UsageError
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Iterator, Sequence
 
 SUBTYPES = {16: "PCM_16", 24: "PCM_24", 32: "FLOAT"}
 # Lossy formats have no bit depth to choose
@@ -139,6 +139,16 @@ def plan_file(args: argparse.Namespace, bits: Sequence[int], target: Path) -> Tr
     return track
 
 
+def audio_files(folder: Path, *, recursive: bool = False) -> Iterator[Path]:
+    """Find audio files outside dot-prefixed paths."""
+    paths = folder.rglob("*") if recursive else folder.iterdir()
+    for path in paths:
+        if path.suffix.lower() not in TRACK_EXTENSIONS:
+            continue
+        if not any(part.startswith(".") for part in path.relative_to(folder).parts) and path.is_file():
+            yield path
+
+
 def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, references: Sequence[Path]) -> list[Track]:
     extension = f".{args.format or 'wav'}"
     subtypes = subtypes_for(extension, bits, args.bit is not None)
@@ -153,16 +163,16 @@ def plan_folder(args: argparse.Namespace, bits: Sequence[int], target: Path, ref
     if is_inside(key(target), folder_key):
         raise UsageError("the output folder cannot be the input folder or one of its parents")
     reference_keys = {file_key(path) for path in references}
-    paths = target.rglob("*") if args.recursive else target.iterdir()
+    paths = audio_files(target, recursive=args.recursive)
     tracks = []
     for path in sorted(paths, key=lambda item: [part.casefold() for part in item.relative_to(target).parts]):
+        if is_inside(key(path), folder_key):
+            continue
+        if file_key(path) in reference_keys:
+            if args.reference_folder:
+                raise UsageError(f"the mix is also a reference: {path}")
+            continue
         relative = path.relative_to(target)
-        if any(part.startswith(".") for part in relative.parts):
-            continue
-        if not (path.is_file() and path.suffix.lower() in TRACK_EXTENSIONS):
-            continue
-        if is_inside(key(path), folder_key) or file_key(path) in reference_keys:
-            continue
         results, note = make_outputs(folder / relative.parent, relative.stem, extension, bits, subtypes, preview)
         tracks.append(Track(path, results, note))
     if not tracks:
@@ -177,6 +187,50 @@ def plan(args: argparse.Namespace, bits: Sequence[int], references: Sequence[Pat
     if target.is_dir():
         return plan_folder(args, bits, target, references)
     return [plan_file(args, bits, target)]
+
+
+def check_album_paths(args: argparse.Namespace, *, batch: bool) -> None:
+    """Keep the two inputs and their outputs separate when a folder supplies the references."""
+    # Path("") would silently select the current folder.
+    if not args.target or not args.reference or not args.result:
+        raise UsageError("the mix, reference and output paths cannot be empty")
+    target = key(Path(args.target))
+    reference = key(Path(args.reference))
+    result = Path(args.result)
+    # A single mix can generate several names next to the requested file.
+    destination = key(result if batch else result.parent)
+    if is_inside(target, reference) or is_inside(reference, target):
+        raise UsageError("keep the mixes and the reference folder separate")
+    inputs = (target, reference) if batch else (reference,)
+    if any(is_inside(destination, folder) or (batch and is_inside(folder, destination)) for folder in inputs):
+        raise UsageError("keep the output separate from the input folders")
+    if batch and result.is_dir() and any(result.iterdir()):
+        raise UsageError(f"with a reference folder, choose a new or empty output folder: {result}")
+    for option, path in (("--log", args.log), ("--report", args.report)):
+        if not path:
+            continue
+        name = key(Path(path))
+        if any(is_inside(name, folder) for folder in inputs):
+            raise UsageError(f"choose a file outside the input folders for {option}")
+        if batch and is_inside(destination, name):
+            raise UsageError(f"{option} needs a file separate from the output folder: {path}")
+
+
+def folder_references(args: argparse.Namespace, *, batch: bool) -> list[Path]:
+    """Use one album in a stable order with equal weights."""
+    if args.more_references or args.weights_levels is not None or args.weights_frequencies is not None:
+        raise UsageError("use explicit reference files with --reference, --weights-levels or --weights-frequencies")
+    check_album_paths(args, batch=batch)
+    folder = Path(args.reference)
+    paths = sorted(audio_files(folder), key=lambda path: (path.name.casefold(), path.name))
+    if not paths:
+        raise UsageError(f"no reference tracks found in {folder}")
+    if not batch:
+        target = Path(args.target)
+        target_key = file_key(target)
+        if any(file_key(path) == target_key for path in paths):
+            raise UsageError(f"the mix is also a reference: {target}")
+    return paths
 
 
 def reference_paths(args: argparse.Namespace) -> list[Path]:
@@ -203,7 +257,7 @@ def check_paths(
     extra: Sequence[tuple[Path, str]] = (),
 ) -> None:
     sources = {file_key(path) for path in references} | {file_key(track.target) for track in tracks}
-    claimed: dict[str | tuple[int, int], str] = {}
+    claimed: dict[str | tuple[int, int], Path] = {}
 
     def claim(path: Path, what: str) -> None:
         if path.is_dir():
@@ -213,7 +267,7 @@ def check_paths(
             raise UsageError(f"{what} would overwrite a source: {path}")
         if path_key in claimed:
             raise UsageError(f"two files would be written to the same place: {claimed[path_key]} and {path}")
-        claimed[path_key] = str(path)
+        claimed[path_key] = path
 
     for track in tracks:
         for output in track.outputs:
@@ -223,13 +277,27 @@ def check_paths(
     if log_path is not None:
         claim(log_path, "the log")
 
+    # A log or report can claim a subfolder needed by a later track.
+    for parent in dict.fromkeys(path.parent for path in claimed.values()):
+        for folder in (parent, *parent.parents):
+            if folder.is_dir():
+                break
+            if file_key(folder) in claimed:
+                raise UsageError(f"{folder} is needed as a folder and cannot be used as a file")
 
-def state_of(track: Track, force: bool) -> str:
-    existing = sum(output.path.exists() for output in track.outputs)
-    if not existing or force:
-        return "run"
-    # An interrupted run may have left an incomplete set of results
-    return "skip" if existing == len(track.outputs) else "conflict"
+
+def should_skip(track: Track, args: argparse.Namespace) -> bool:
+    """Resume a batch only when the user supplied explicit reference files."""
+    if args.force:
+        return False
+    existing = [output.path for output in track.outputs if output.path.exists()]
+    if not existing:
+        return False
+    if args.reference_folder:
+        raise UsageError(f"{existing[0]} appeared during this run. Choose a new output folder")
+    if len(existing) != len(track.outputs):
+        raise UsageError(f"some outputs for {track.target} already exist. Use --force to replace them")
+    return True
 
 
 def publish(temporary: Path, destination: Path, *, force: bool) -> None:

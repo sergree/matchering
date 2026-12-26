@@ -23,11 +23,34 @@ For ``mixes/disc1/song.wav`` this writes three files under ``batch/disc1/``.
 You get ``song.16.wav``, ``song.24.wav`` and ``song.preview.wav``.
 Keep the output folder separate from the input folder.
 
-- The scan skips hidden paths, the output tree and the supplied reference files.
-- If every output for a track exists, the track is skipped. A partial set
-  counts as a conflict. Other tracks can still finish.
-- For a single track, an existing output stops the command.
+- The scan skips dot-prefixed paths, the output tree and the supplied reference files.
+- With explicit reference files, the batch skips a track if every output
+  already exists. A partial set counts as a conflict. Other tracks can still
+  finish. For a single mix, an existing output stops the command.
   Use ``--force`` only if you intend to replace existing files.
+
+Using a reference album
+-----------------------
+
+.. code-block:: shell
+
+   matchering mixes/ references/ masters/
+   matchering song.wav references/ master.wav
+
+Five mixes and eight references give you five masters. Each mix uses
+the same blend of all eight references, with equal weight for each track.
+The track numbers can be different.
+
+Matchering reads audio files directly inside ``references/`` in filename
+order, ignoring case. It skips subfolders, dotfiles, cover art and
+``.mgprofile`` files. An empty selection or an unreadable reference
+stops the run. To use ``--reference`` or custom weights, list the files
+explicitly.
+
+Keep the input folders separate. Choose a new output file for one mix
+or a new or empty output folder for a batch. Keep outputs, logs and
+reports outside both input folders. With a reference folder, even
+``--force`` leaves existing masters, previews and reports untouched.
 
 References and matching
 -----------------------
@@ -94,7 +117,8 @@ Output
 
 .. option:: --recursive
 
-   Include subfolders and preserve their structure in the output folder.
+   Scan subfolders of mixes and preserve their structure in the output
+   folder. Reference folders always use the top level only.
 
 .. option:: --format FORMAT
 
@@ -103,8 +127,8 @@ Output
 
 .. option:: --force
 
-   Replace existing outputs. For a batch, this also reprocesses tracks
-   that would otherwise be skipped. Input paths remain protected.
+   With explicit reference files, replace existing outputs and reprocess
+   tracks that would otherwise be skipped. Input paths remain protected.
 
 Creating a profile
 ------------------
