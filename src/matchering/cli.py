@@ -37,12 +37,13 @@ from ._cli.files import (
     FOLDER_FORMATS,
     Track,
     check_paths,
+    folder_references,
     is_profile,
     output_extension,
     plan,
     publish,
     reference_paths,
-    state_of,
+    should_skip,
     temporary_output,
 )
 from ._cli.references import SAMPLE_RATES, References, parse_weights, track_rate
@@ -103,25 +104,34 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the parser for single-track and batch mastering."""
     parser = argparse.ArgumentParser(
         prog="matchering",
-        description="Master a track or a folder of tracks using a reference.",
+        description="Master one mix or a whole folder. Each mix uses the same reference or blend of references.",
         epilog="examples:\n"
         "  matchering song.wav reference.wav master.wav\n"
+        "  matchering mixes/ references/ masters/\n"
         "  matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24 --preview\n"
         "  matchering profile a.wav b.wav -o mix.mgprofile --weights-levels 70,30\n"
         "  matchering song.wav mix.mgprofile master.wav --eq-strength 0.7 --report report.json\n"
         "  matchering song.wav reference.wav master.wav --sample-rate auto --no-dither",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("target", help="the track to master, or a folder of tracks")
-    parser.add_argument("reference", help="the track or profile whose sound you want to match")
-    parser.add_argument("result", help="output file for one track, or output folder for a batch")
+    parser.add_argument("target", help="the mix to master, or a folder of mixes")
+    parser.add_argument(
+        "reference",
+        help="the track, profile or folder whose sound you want to match. "
+        "All tracks at the top level of the folder have equal weight",
+    )
+    parser.add_argument(
+        "result",
+        help="where to save the masters. With a reference folder, use a new file for one mix "
+        "or an empty or new folder for a batch",
+    )
     parser.add_argument(
         "--reference",
         dest="more_references",
         metavar="FILE",
         action="append",
         default=[],
-        help="add a reference track or profile. Repeat for each additional reference",
+        help="add another track or profile when listing reference files individually. Repeat as needed",
     )
     add_weights(parser)
     parser.add_argument(
@@ -174,14 +184,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--recursive",
         action="store_true",
-        help="include subfolders and preserve the folder structure",
+        help="include subfolders of mixes and preserve their structure",
     )
     parser.add_argument(
         "--format",
         choices=FOLDER_FORMATS,
         help="output format for a batch (default: wav)",
     )
-    parser.add_argument("--force", action="store_true", help="overwrite existing results")
+    parser.add_argument(
+        "--force", action="store_true", help="overwrite existing results only with explicit reference files"
+    )
     add_console_options(parser)
     parser.add_argument("--version", action="version", version=f"matchering {__version__}")
     return parser
@@ -341,13 +353,10 @@ def run_track(
 ) -> TrackOutcome:
     """Process or skip one track, recording failures so a batch can continue."""
     if folder:
-        state = state_of(track, args.force)
-        if state == "skip":
-            ui.report(f"skipped {track.target}: all outputs already exist")
-            return TrackOutcome("skipped")
         try:
-            if state == "conflict":
-                raise UsageError(f"some outputs for {track.target} already exist. Use --force to replace them")
+            if should_skip(track, args):
+                ui.report(f"skipped {track.target}: all outputs already exist")
+                return TrackOutcome("skipped")
             if args.sample_rate == "auto":
                 config = config_of(args, track_rate(track, "auto"))
         except UsageError as error:
@@ -495,7 +504,13 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     ui = Interface(args, stream, stream.isatty() if live is None else live)
     folder = Path(args.target).is_dir()
     try:
-        paths = reference_paths(args)
+        args.reference_folder = Path(args.reference).is_dir()
+        if args.reference_folder:
+            paths = folder_references(args, batch=folder)
+            # Keep the no-overwrite check at write time too, in case another run finishes first.
+            args.force = False
+        else:
+            paths = reference_paths(args)
         tracks = plan(args, bits, paths)
         rate = None
         if args.sample_rate is not None and not (folder and args.sample_rate == "auto"):
@@ -511,12 +526,18 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
         references = References(paths, args)
         report = Path(args.report) if args.report else None
         check_paths(tracks, paths, Path(args.log) if args.log else None, [(report, "the report")] if report else [])
-        if report is not None and report.exists() and not args.force:
-            raise UsageError(f"{report} already exists. Use --force to overwrite it")
-        if not folder and not args.force:
-            for output in tracks[0].outputs:
-                if output.path.exists():
-                    raise UsageError(f"{output.path} already exists. Use --force to overwrite it")
+        if not args.force:
+            hint = (
+                "Choose a new file when using a reference folder"
+                if args.reference_folder
+                else "Use --force to overwrite it"
+            )
+            if report is not None and report.exists():
+                raise UsageError(f"{report} already exists. {hint}")
+            if not folder:
+                for output in tracks[0].outputs:
+                    if output.path.exists():
+                        raise UsageError(f"{output.path} already exists. {hint}")
         ui.open_log(args.log)
     except (UsageError, OSError) as error:
         ui.print(f"error: {error}", "red")
@@ -524,6 +545,10 @@ def main(argv: Sequence[str] | None = None, stream: TextIO | None = None, live: 
     with ui.capture():
         for message in setup_messages:
             ui.debug(message)
+        if args.reference_folder:
+            mixes = "1 mix" if len(tracks) == 1 else f"{len(tracks)} mixes"
+            refs = "1 reference" if len(paths) == 1 else f"{len(paths)} references"
+            ui.report(f"{mixes} ({args.target}), {refs} ({args.reference})")
         if args.dither is None:
             args.dither = True
         elif args.dither and not any(output.subtype in DITHER_BITS for output in tracks[0].results):
