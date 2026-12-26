@@ -1,16 +1,33 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv*/
+
+# Ruff
+.ruff_cache/
+
 .idea
 .DS_Store
-__pycache__
 desktop.ini
 
 *.wav
 *.flac
 *.mp3
+!/landing/audio/*.mp3
 *.aif
 *.aiff
 *.pkf
 *.mat
 *.mat5
 
-*.pyc
-mg_cli.py
+# Output from the Python examples
+/masters/
+
+# audio of the regression stand, written by tools/regress/synthetic.py
+.regress-audio/

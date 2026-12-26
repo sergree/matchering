@@ -1,200 +1,103 @@
-[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://t.me/tribute/app?startapp=de85)
+<p align="center">
+  <a href="https://sergree.github.io/matchering/"><img src="https://raw.githubusercontent.com/sergree/matchering/master/images/logo.png" alt="Matchering"></a>
+</p>
 
-![Matchering 2.0](https://raw.githubusercontent.com/sergree/matchering/master/images/logo.png)
+<p align="center">
+  <a href="https://github.com/sergree/matchering/blob/master/LICENSE"><img src="https://img.shields.io/pypi/l/matchering" alt="License"></a>
+  <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/v/matchering" alt="PyPI"></a>
+  <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/pyversions/matchering" alt="Python versions"></a>
+</p>
 
-[![License](https://img.shields.io/pypi/l/matchering.svg)](https://pypi.python.org/pypi/matchering/)
-[![PyPI Version](https://badge.fury.io/py/matchering.svg)](https://badge.fury.io/py/matchering)
-[![PyPI Python Versions](https://img.shields.io/pypi/pyversions/matchering.svg)](https://pypi.python.org/pypi/matchering/)
-[![Mentioned in Awesome Python](https://awesome.re/mentioned-badge.svg)](https://github.com/vinta/awesome-python)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+Free, open source audio mastering. Pick a [reference track](https://sergree.github.io/matchering/docs/reference.html) with the sound you want. Matchering uses it as a guide for loudness, tonal balance and stereo width.
 
-## Matching + Mastering = ❤️
+- **[Master in your browser](https://sergree.github.io/matchering-web/)** with WebAssembly. No install. Your audio stays on your device.
+- **[Run locally](https://github.com/sergree/matchering-web#run-locally)** for longer tracks or to master one album with another.
+- **[Read the docs](https://sergree.github.io/matchering/docs/)** for the command line and Python API.
 
-**[Matchering 2.0]** is a novel **[Containerized Web Application](#docker-image)**, **[Python Library][PyPI]**, and **[ComfyUI Node](#comfyui-node)** for audio matching and [mastering].
+In [Benn Jordan's 2024 blind test](https://www.youtube.com/watch?v=wZRV2H4PK0Q&t=1061s), 472 listeners rated seven masters of one song. Only two professional mastering engineers scored higher than Matchering.
 
-🔥 Also integrated in the **[UVR5 Desktop App](https://ultimatevocalremover.com/)**!
+## Command line
 
-It follows a *simple idea* - you take TWO audio files and feed them into **Matchering**: 
-- **TARGET** (the track you want to master, you want it to sound like the reference)
-- **REFERENCE** (another track, like some kind of "wet" popular song, you want your target to sound like it)
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/), open a terminal in the folder with your tracks and use your own filenames. Put names with spaces in double quotes, like `"my mix.wav"`.
 
-Our algorithm matches both of these tracks and provides you the mastered **TARGET** track with the same [RMS], [FR], [peak amplitude] and [stereo width] as the **REFERENCE** track has.
+Mix first, reference second, master last. Pick a new name for each master.
 
-🔥 **[Benn Jordan Matchering review][BennVideo]**:
-> - ***Matchering 2.0 beating all other AI's**! (note: by carefully selecting a proper song as reference)*
-> - *Ranking it no.3 (out of 12) right behind 2 professional master engineers*
-> - *Seems a rock-solid study with 472 judged entries*
-> 
-> *(Thanks to [@bascurtiz](https://github.com/bascurtiz) for [the find](https://github.com/sergree/matchering/issues/59))*
-
-[![Benn Jordan Review Video](http://i3.ytimg.com/vi/wZRV2H4PK0Q/hqdefault.jpg)][BennVideo]
-
-You can try out **Matchering** yourself without having to install it, thanks to the hosting provided by **[Songmastr](https://www.songmastr.com/)**, **[MVSEP](https://mvsep.com/)** and **[Moises](https://moises.ai/)**.
-
-Watch **[the video][Video]**:
-
-[![Matchering 2.0 Promo Video](http://img.youtube.com/vi/8Su5STDYfcA/0.jpg)][Video]
-
-So **Matchering 2.0** will make your song sound the way you want! It opens up a wide range of opportunities:
-- You can make your music instantly sound like your favorite artist's music
-- You can make all the tracks on your new album sound the same very quickly
-- You can find new aspects of your sound in experiments
-- You can do everything as you want! Because of **[Your References, Your Rules.™](https://macprovideo.com/article/audio-software/sound-tools-instant-online-mastering-with-reference-matching-now-in-open-beta)** *(just a little nostalgic note)* 🤭
-
-![Matchering WEB GIF Animation](https://raw.githubusercontent.com/sergree/matchering/master/images/animation.gif "Matchering WEB")
-
-> Differences from the previous major version:
-> - Completely rewritten in [Python 3], based on open source tech stack (no more [MATLAB])
-> - Our own open source [Hyrax] [brickwall limiter] was implemented for it
-> - Processing speed and accuracy have been increased
-> - Now it is [the library][PyPI] that can be connected to **everything** in **the Python world**
-
-If you are looking for a **Matchering paper**, you can read **[this Habr article](https://habr.com/ru/post/709120/)**.
-
-# Installation and Usage
-
-If you are a music producer or an audio engineer, choose the **[Desktop App](#desktop-app---the-easiest-way)** or **[ComfyUI Node](#comfyui-node)**. 
-
-If you are an AI mastering startup, choose the **[Docker Image](#docker-image)**. 
-
-If you are a developer, choose the **[Python Library](#python-library---for-developers)**.
-
-# Desktop App - The Easiest Way
-
-### [NEW! Matchering @ UVR5 Desktop App](https://ultimatevocalremover.com/)
-You can find Matchering under `Choose Process Method > Audio Tools & Choose Audio Tool > Matchering`.
-
-### [Or try WITHOUT Installation](https://www.youtube.com/watch?v=Aw0nH6QqAck)
-
-# ComfyUI Node
-
-### [ComfyUI-Matchering](https://github.com/MuziekMagie/ComfyUI-Matchering)
-
-# Docker Image
-
-### [Windows](https://github.com/sergree/matchering/blob/master/DOCKER_WINDOWS.md)
-### [macOS](https://github.com/sergree/matchering/blob/master/DOCKER_MACOS.md)
-### [Linux](https://github.com/sergree/matchering/blob/master/DOCKER_LINUX.md)
-
-## Updating
-
-If you need to update the version of the installed **Docker Image**, follow **[these instructions](https://github.com/sergree/matchering/blob/master/DOCKER_UPDATING.md)**.
-
-# Python Library - For Developers
-
-## Installation
-
-**4 GB RAM machine with [Python 3.8.0 or higher][Python 3] is required**
-
-### libsndfile
-
-**Matchering 2.0** depends on the **[SoundFile]** library, which depends on the system library **[libsndfile]**. On Windows and macOS, it installs automatically. On Linux, you need to install **[libsndfile]** using your distribution's package manager, for example:
-
-```sudo apt update && sudo apt -y install libsndfile1```
-
-### python3-pip
-
-On some Linux distributions, **python3-pip** is not installed by default. For example use this command on Ubuntu Linux to fix this:
-
-```sudo apt -y install python3-pip```
-
-### Matchering Python Package
-
-Finally, install our `matchering` package:
-
-```
-# Linux / macOS
-python3 -m pip install -U matchering
-
-# Windows
-python -m pip install -U matchering
+```sh
+uvx matchering mix.wav reference.wav master.wav
 ```
 
-### *(Optional) FFmpeg*
+### Two albums. One command.
 
-If you would like to enable *MP3 loading support*, you need to install the **[FFmpeg][FFmpeg]** library. For example use this command on Ubuntu Linux:
+<p align="center">
+  <a href="https://sergree.github.io/matchering/#developers"><img src="https://raw.githubusercontent.com/sergree/matchering/master/images/album.svg" alt="Matchering masters five tracks by ONOMARIKO using eight YOASOBI tracks as references."></a>
+</p>
 
-```sudo apt -y install ffmpeg```
+```sh
+uvx matchering onomariko_album/ yoasobi_album/ masters/
+```
 
-Or follow these instructions: [Windows][FFmpeg-win], [macOS][FFmpeg-mac].
+Use your own folders and pick a new or empty one for the masters. Here, all eight references count equally for each mix. Five mixes in, five 16-bit WAVs out.
 
-## Quick Example
+Compare [Wakaru Kana](https://sergree.github.io/matchering/#wakaru-kana) by [ONOMARIKO](https://suno.com/@onomariko) before and after mastering.
+
+### Keep a reference handy
+
+Save a reference profile once. Next time, use it in place of the original audio.
+
+```sh
+uvx matchering profile reference.wav -o studio.mgprofile
+uvx matchering mix.wav studio.mgprofile studio.wav
+```
+
+[Blend references](https://sergree.github.io/matchering/docs/recipes.html#two-references) to take the level from one track and the EQ from another. See the [CLI guide](https://sergree.github.io/matchering/docs/cli.html) or run `uvx matchering --help`.
+
+## Python
+
+Use Python 3.11 or later. Run the example in the folder with your tracks.
+
+```sh
+python -m pip install matchering
+```
+
+Export 16-bit and 24-bit WAVs in one pass. Choose fresh output names. The Python API overwrites existing files.
 
 ```python
 import matchering as mg
 
-# Sending all log messages to the default print function
-# Just delete the following line to work silently
 mg.log(print)
 
-mg.process(
-    # The track you want to master
-    target="my_song.wav",
-    # Some "wet" reference track
-    reference="some_popular_song.wav",
-    # optionally, you can provide two or more references:
-    #reference=["some_popular_song.wav", "another_popular_song.wav"],
-    # ... and if you want, also specify their weights for levels=dynamics and frequencies separately
-    #reference_weights_levels=[0.5, 0.5], # the weights of the references are equal (default)
-    #reference_weights_frequencies=[0.0, 1.0], # use the frequency response of the second reference, ignore the first
-    # Where and how to save your results
+report = mg.process(
+    target="mix.wav",
+    reference="reference.wav",
     results=[
-        mg.pcm16("my_song_master_16bit.wav"),
-        mg.pcm24("my_song_master_24bit.wav"),
+        mg.pcm16("master-16.wav"),
+        mg.pcm24("master-24.wav"),
     ],
 )
-
 ```
 
-You can find more examples in the **[examples directory]**.
+Leave out `mg.log(print)` for a quiet run. [Explore the examples](https://github.com/sergree/matchering/tree/master/examples) or [read the API reference](https://sergree.github.io/matchering/docs/api/mastering.html).
 
-### Or you can use premade **Matchering 2.0 Command Line Application**: **[matchering-cli]**.
-### Or its enhanced fork: **[kubinka0505/matchering-cli]**.
+Matchering applies TPDF dither to 16-bit and 24-bit PCM masters by default. This changes the samples' least significant bits. To turn it off, use `--no-dither` or pass `dither=False` to `pcm16()`, `pcm24()` or `Result`.
 
-## 💓 WhatBPM
+In our [Windows 11 benchmark](https://github.com/sergree/matchering/blob/master/tools/measure/BASELINE.md), a five-minute mix took 3.2 seconds and used 1.08 GiB of RAM at peak without previews.
 
-Looking for the perfect BPM or key for a new EDM track?
+## Used by
 
-**[Check out WhatBPM!](https://sergree.github.io/whatbpm)**
+[Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui), [Songmastr](https://www.songmastr.com/), [MVSEP](https://mvsep.com/en) and [Claude AI Music Skills](https://github.com/bitwize-music-studio/claude-ai-music-skills) use Matchering.
 
-A completely free open-source web service from the author of Matchering.
+[openDAW](https://github.com/andremichelle/openDAW/tree/main/crates/matchering) and [YuE2-Studio](https://github.com/timoncool/YuE2-Studio) have Rust ports of the algorithm.
 
-## A Coffee
+Building something with Matchering? [Add a badge](https://github.com/sergree/matchering/blob/master/CONTRIBUTING.md#powered-by-matchering) to your project.
 
-If our package saved your time or money, you may:
+## Citation
 
-[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://t.me/tribute/app?startapp=de85)
+If you use Matchering in your research, please cite the version you used. See [CITATION.cff](https://github.com/sergree/matchering/blob/master/CITATION.cff).
 
-**Thank you!**
+[Research](https://sergree.github.io/matchering/docs/research.html) | [Press](https://github.com/sergree/matchering/blob/master/PRESS.md) | [Changelog](https://github.com/sergree/matchering/blob/master/CHANGELOG.md) | [Contributing](https://github.com/sergree/matchering/blob/master/CONTRIBUTING.md)
 
-## Links
+---
 
-- [Press About Us](https://github.com/sergree/matchering/blob/master/PRESS.md)
-- [Supporters](https://github.com/sergree/matchering/blob/master/SUPPORTERS.md)
-- [Our Limiter Quality Test](https://github.com/sergree/matchering/blob/master/LIMITER_TEST.md)
-- [Matchering Hyrax Limiter JSFX clone by Tokyo Dawn Labs](https://github.com/JClones/JSFXClones/blob/master/JClones_Hyrax.md)
-- [Log Codes Overview](https://github.com/sergree/matchering/blob/master/LOG_CODES.md)
-- [Our Thoughts](https://github.com/sergree/matchering/blob/master/THOUGHTS.md)
+**[Support Matchering on Tribute](https://web.tribute.tg/d/e85)**
 
-[Matchering]: https://github.com/sergree/matchering
-[Matchering 2.0]: https://github.com/sergree/matchering
-[Hyrax]: https://github.com/sergree/matchering/tree/master/matchering/limiter
-[mastering]: https://en.wikipedia.org/wiki/Audio_mastering
-[RMS]: https://en.wikipedia.org/wiki/Root_mean_square
-[FR]: https://en.wikipedia.org/wiki/Frequency_response
-[peak amplitude]: https://en.wikipedia.org/wiki/Amplitude
-[stereo width]: https://en.wikipedia.org/wiki/Stereo_imaging
-[MATLAB]: https://www.mathworks.com/products/matlab.html
-[Python 3]: https://www.python.org/
-[brickwall limiter]: https://en.wikipedia.org/wiki/Dynamic_range_compression#Limiting
-[PyPI]: https://pypi.org/project/matchering
-[SoundFile]: https://github.com/bastibe/SoundFile#installation
-[libsndfile]: http://www.mega-nerd.com/libsndfile/
-[FFmpeg]: https://www.ffmpeg.org/download.html
-[FFmpeg-win]: https://video.stackexchange.com/questions/20495/how-do-i-set-up-and-use-ffmpeg-in-windows
-[FFmpeg-mac]: https://superuser.com/questions/624561/install-ffmpeg-on-os-x
-[matchering-cli]: https://github.com/sergree/matchering-cli
-[kubinka0505/matchering-cli]: https://github.com/kubinka0505/matchering-cli
-[examples directory]: https://github.com/sergree/matchering/tree/master/examples
-[Video]: http://www.youtube.com/watch?v=8Su5STDYfcA "Matchering 2.0 - Open Source Audio Matching and Mastering"
-[BennVideo]: https://www.youtube.com/watch?v=wZRV2H4PK0Q "Benn Jordan Matchering 2.0 Review"
+[Thank you to our supporters](https://github.com/sergree/matchering/blob/master/SUPPORTERS.md)

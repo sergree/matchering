@@ -1,0 +1,137 @@
+/* Keep the yellow accent separate from link text on light backgrounds. */
+:root {
+    --matchering-yellow: #fed535;
+}
+
+.sidebar-brand {
+    align-items: center;
+    padding-block: 1.25rem;
+}
+
+.sidebar-logo {
+    max-width: 11rem;
+}
+
+.sidebar-brand-text {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--color-foreground-muted);
+}
+
+.sidebar-tree .caption {
+    letter-spacing: 0.075em;
+}
+
+.sidebar-tree li:not(.current-page) > a:not(:hover) {
+    color: var(--color-foreground-primary);
+}
+
+.sidebar-tree li.current-page > a {
+    box-shadow: inset 4px 0 var(--matchering-yellow);
+}
+
+article h1 {
+    font-size: clamp(2rem, 6vw, 2.5rem);
+    letter-spacing: -0.035em;
+    line-height: 1.14;
+}
+
+article h1::after {
+    content: "";
+    display: block;
+    margin-top: 0.65rem;
+    width: 3rem;
+    height: 4px;
+    background: var(--matchering-yellow);
+}
+
+article h2 {
+    font-size: clamp(1.5rem, 4vw, 1.85rem);
+    letter-spacing: -0.02em;
+}
+
+article p {
+    line-height: 1.65;
+}
+
+article div.highlight {
+    border-radius: 0.45rem;
+}
+
+article .highlight pre {
+    padding-right: 2.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+article .highlight-shell pre {
+    word-break: keep-all;
+}
+
+article button.copybtn {
+    color: var(--color-foreground-secondary);
+    opacity: 1;
+    width: 2rem;
+    height: 2rem;
+    justify-content: center;
+    align-items: center;
+}
+
+article button.copybtn:focus-visible {
+    outline: 2px solid var(--color-brand-content);
+}
+
+article .sig {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 34rem) {
+    table.export-formats,
+    .export-formats tbody,
+    .export-formats tr,
+    .export-formats td {
+        display: block;
+    }
+
+    table.export-formats {
+        width: 100%;
+    }
+
+    .export-formats thead {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+
+    .export-formats td:first-child {
+        background: var(--color-background-secondary);
+        font-weight: bold;
+    }
+
+    .export-formats td + td {
+        display: grid;
+        grid-template-columns: 3.75rem minmax(0, 1fr);
+        align-items: baseline;
+    }
+
+    .export-formats td + td::before {
+        content: "CLI";
+        color: var(--color-foreground-secondary);
+        font-size: 0.85rem;
+    }
+
+    .export-formats td:last-child::before {
+        content: "Python";
+    }
+}
+
+@media (max-width: 30rem) {
+    article table td code .pre {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    article dd {
+        margin-left: 1rem;
+    }
+}

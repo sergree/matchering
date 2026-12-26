@@ -1,0 +1,175 @@
+# Hashes of the synthetic audio. Written by:
+#     python tools/regress/synthetic.py <dir> --write-manifest
+# Rewrite it only together with an intended change of the generator.
+
+[[file]]
+name = "r_acou_44100.wav"
+sha256 = "6b1c13f8525b48821027ab51a75f6b02b1cd43033e078fd664f1ed4d4da07c21"
+frames = 9261000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_elec60_44100.mp3"
+# mp3 bytes depend on the encoder build: this hash is informational
+exact = false
+sha256 = "11b7d1a7c8b958e3ac9dc8084911eb1d70d240cce96240974402c2ad0bdb9074"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "MPEG_LAYER_III"
+
+[[file]]
+name = "r_elec60_44100.wav"
+sha256 = "7f1509bd49604838d029f9375cf3e8626918a3a2d5a26ea980b6b55637bbade9"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_elec_44100.wav"
+sha256 = "f1041839aeaeeddc53ec75a1323e079e0f758ed28bb22784eb8add060918113f"
+frames = 9261000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_elec_48000.wav"
+sha256 = "eda3fc56565c8f203b94aeb78d2e71e1c6522164b1f9b0d489d3836ff9b0aa69"
+frames = 2880000
+samplerate = 48000
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_hot_44100.wav"
+sha256 = "5065afa08e6a653d77c0d76d4407b82fd383f80d1ea39474c5dc784d421ea8cd"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_loud_44100.wav"
+sha256 = "c816aa89914fd512a5308b71e110ac880a1db3ec142aafaeda5a7fdfafd89f0c"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_mono_44100.wav"
+sha256 = "520e7da6f0070a9877fabe9f763198e2a223f53c827b678119d560254ece7ea5"
+frames = 2646000
+samplerate = 44100
+channels = 1
+subtype = "PCM_16"
+
+[[file]]
+name = "r_rock_44100.wav"
+sha256 = "99548d5551b14cdbbd244eb4c60a8f14247f92fb135989ced6e4e1e3281ce25e"
+frames = 9261000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "r_short_44100.wav"
+sha256 = "c85da69d9b69d70fc165121bd7fa7cce7ac9145d9f7c08dcf053685a53f0564a"
+frames = 6000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_acou_44100.wav"
+sha256 = "a60d604967daacf12aa04a5a8ebbf92323905002dedfc3bd69987636c97c5e64"
+frames = 10584000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_elec60_44100.mp3"
+# mp3 bytes depend on the encoder build: this hash is informational
+exact = false
+sha256 = "49d5bd9e3fc75c8596da26bb3ba8ec074eba36c6e4c4d257901204af9c0f6ab0"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "MPEG_LAYER_III"
+
+[[file]]
+name = "t_elec60_44100.wav"
+sha256 = "4794bb4aed0f0029ae2572718a8bc291713a296c52617d4f2614028e6ad96e38"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_elec_44100.wav"
+sha256 = "95e38b438b8dfa17ed4b80eadc762b4c0a80aafb0d5ba3cd8cb2c8734e96fb96"
+frames = 10584000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_elec_48000.wav"
+sha256 = "d8e4235664252bda50616ce4cc650e0f25585701af42765f0f808457ec430ba2"
+frames = 2880000
+samplerate = 48000
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_elec_96000.wav"
+sha256 = "01b25612c2439f53dbae8b018293c24e7c5ff77ee8b2145cdd76d2cecc3834eb"
+frames = 2880000
+samplerate = 96000
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_long_44100.wav"
+sha256 = "7f7c491a1c99a3f5e03dada8c4eb6ec99fd9e4131d85d3d63ab83919f4c0966a"
+frames = 39690000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_mono_44100.wav"
+sha256 = "b94a96fdbc4d24ec49a55a74c022cd1118e355051ea5eb692c40a48fbddcad6f"
+frames = 2646000
+samplerate = 44100
+channels = 1
+subtype = "PCM_16"
+
+[[file]]
+name = "t_rock_44100.wav"
+sha256 = "ce713fc25bc96ae48c3eeee5a755e34b87d75c9e8e50d096bc01e23b44f57d53"
+frames = 10584000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_short_44100.wav"
+sha256 = "4bbe0aba530ba606537b368ab8d303b3577bf57931d869240c14d6fa320f4371"
+frames = 5000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"
+
+[[file]]
+name = "t_sparse_44100.wav"
+sha256 = "cb717edf14931eb235100b71248a514a5fe066a3e82289913b8effe67701b209"
+frames = 2646000
+samplerate = 44100
+channels = 2
+subtype = "PCM_16"

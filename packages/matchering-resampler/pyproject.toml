@@ -1,0 +1,26 @@
+[project]
+name = "matchering-resampler"
+version = "0.1.0"
+description = "Blockwise audio resampling with the kaiser_best filter and NumPy"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Sergey Grishakov", email = "sergree@vk.com" }]
+requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+]
+dependencies = [
+    "numpy>=1.23.4",
+]
+
+[project.urls]
+Source = "https://github.com/sergree/matchering/tree/master/packages/matchering-resampler"
+"Issue Tracker" = "https://github.com/sergree/matchering/issues"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"

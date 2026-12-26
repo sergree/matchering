@@ -1,0 +1,130 @@
+[project]
+name = "matchering"
+version = "2.1.0"
+description = "Audio Matching and Mastering Python Library"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Sergey Grishakov", email = "sergree@vk.com" },
+    { name = "Chin-Yun Yu", email = "chin-yun.yu@qmul.ac.uk" },
+    { name = "Igor Isaev", email = "igorisaev@icloud.com" },
+    { name = "Elizaveta Grishakova", email = "djsora7771@gmail.com" },
+    { name = "Artem Ponomarenko", email = "beigbeider@gmail.com" },
+    { name = "Maria Grishakova", email = "kokoronomichi@vk.com" },
+    { name = "Alexander Drobin", email = "alex@somniateam.com" },
+]
+maintainers = [
+    { name = "Sergey Grishakov", email = "sergree@vk.com" },
+]
+requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: 3 :: Only",
+    "Typing :: Typed",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Other Audience",
+    "Natural Language :: English",
+    "Topic :: Artistic Software",
+    "Topic :: Multimedia",
+    "Topic :: Multimedia :: Sound/Audio",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Sound/Audio :: Conversion",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "matchering-resampler>=0.1.0,<0.2.0",
+    "matchering-lowess>=0.1.0,<0.2.0",
+    "numpy>=1.23.4",
+    "scipy>=1.9.2",
+    "soundfile>=0.11.0",
+    "rich>=13.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/sergree/matchering"
+Documentation = "https://sergree.github.io/matchering/docs/"
+Changelog = "https://github.com/sergree/matchering/blob/master/CHANGELOG.md"
+"Issue Tracker" = "https://github.com/sergree/matchering/issues"
+Funding = "https://web.tribute.tg/d/e85"
+
+[project.scripts]
+matchering = "matchering.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "psutil>=7.2.2",
+    "pytest>=9.0",
+    "pyyaml>=6.0.5",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+    "pyloudnorm>=0.2.0",
+]
+docs = [
+    "furo>=2025.12.19",
+    "numpydoc>=1.11",
+    "sphinx>=9.1,<10",
+    "sphinx-autobuild>=2024.10.3",
+    "sphinx-copybutton>=0.5.2",
+]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.12" }
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+matchering-resampler = { workspace = true }
+matchering-lowess = { workspace = true }
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = [".", "src", "packages/matchering-resampler/src", "packages/matchering-lowess/src", "tools/regress", "tools/measure"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "C4", "UP", "SIM", "TC", "RUF",
+    "FURB", "PIE", "PGH", "PERF", "FLY", "FA", "ICN", "YTT",
+    "D",
+]
+ignore = ["E501"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"examples/**" = ["D"]
+"tools/**" = ["D"]
+"**/tests/**" = ["D"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+
+[tool.ty.environment]
+root = [".", "src", "packages/matchering-resampler/src", "packages/matchering-lowess/src", "tools/regress", "tools/measure"]
+python-version = "3.12"
+
+[tool.pytest]
+testpaths = ["tests", "packages/*/tests"]
+addopts = ["--import-mode=importlib"]
+strict = true
+markers = [
+    "ffmpeg: needs the ffmpeg command in PATH",
+]

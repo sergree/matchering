@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a problem with Matchering.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the result you got and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: Share the command you ran or a short code sample. Include the input and output formats.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Full log
+      description: >-
+        Paste the full output, including any traceback. In Python, call `matchering.log(print)`
+        before `matchering.process()` to enable logging. Remove private file paths and
+        confidential information. If there's no output, write "No output".
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Matchering version
+      placeholder: "2.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.12"
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
