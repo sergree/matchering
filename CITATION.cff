@@ -1,4 +1,4 @@
-# Keep version in sync with pyproject.toml and add date-released on release day.
+# Keep the version in sync with pyproject.toml and the release date with CHANGELOG.md.
 
 cff-version: 1.2.0
 message: "If you use Matchering in your research, please cite the version you used."
@@ -33,4 +33,5 @@ keywords:
   - audio matching
   - digital signal processing
   - Python
-version: "2.1.0.dev0"
+version: "2.1.0"
+date-released: 2026-12-26
