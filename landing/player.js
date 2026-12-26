@@ -236,5 +236,11 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) active?.();
   });
-  window.addEventListener('pagehide', () => active?.());
+  window.addEventListener('pagehide', () => {
+    active?.();
+    // A cached page can resume mid-fade when the listener goes back.
+    context?.close();
+    context = null;
+    nextStart = 0;
+  });
 })();

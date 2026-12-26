@@ -14,7 +14,7 @@ From the CLI to Python
 
 .. code-block:: shell
 
-   matchering profile reference.wav -o studio.mgprofile --sample-rate 96000
+   matchering profile reference.wav -o studio-96k.mgprofile --sample-rate 96000
 
 Use the same sample rate and FFT size in Python. Setting ``fft_size="auto"``
 selects the same window as the CLI.
@@ -22,15 +22,15 @@ selects the same window as the CLI.
 .. testsetup::
 
    from matchering.cli import main
-   assert main(["profile", "reference.wav", "-o", "studio.mgprofile", "--sample-rate", "96000", "-q"]) == 0
+   assert main(["profile", "reference.wav", "-o", "studio-96k.mgprofile", "--sample-rate", "96000", "-q"]) == 0
 
 .. testcode::
 
    import matchering as mg
 
    settings = mg.Config(internal_sample_rate=96000, fft_size="auto")
-   profile = mg.Profile.load("studio.mgprofile")
-   report = mg.process("mix.wav", profile, [mg.pcm24("studio.wav")], config=settings)
+   profile = mg.Profile.load("studio-96k.mgprofile")
+   report = mg.process("mix.wav", profile, [mg.pcm24("studio-96k.wav")], config=settings)
 
 You can also pass the profile path directly as the reference. If you get
 :doc:`error 4108 <../codes>`, compare ``profile.internal_sample_rate`` and

@@ -8,17 +8,19 @@
   <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/pyversions/matchering" alt="Python versions"></a>
 </p>
 
-Free, open source audio mastering. Pick a reference track you love. Matchering uses it as a guide for loudness, tonal balance and stereo width.
+Free, open source audio mastering. Pick a [reference track](https://sergree.github.io/matchering/docs/reference.html) with the sound you want. Matchering uses it as a guide for loudness, tonal balance and stereo width.
 
 - **[Master in your browser](https://sergree.github.io/matchering-web/)** with WebAssembly. No install. Your audio stays on your device.
-- **[Run locally](https://github.com/sergree/matchering-web#run-locally)** to master an entire album with another album.
+- **[Run locally](https://github.com/sergree/matchering-web#run-locally)** for longer tracks or to master one album with another.
 - **[Read the docs](https://sergree.github.io/matchering/docs/)** for the command line and Python API.
 
 In [Benn Jordan's 2024 blind test](https://www.youtube.com/watch?v=wZRV2H4PK0Q&t=1061s), 472 listeners rated seven masters of one song. Only two professional mastering engineers scored higher than Matchering.
 
 ## Command line
 
-[Install uv](https://docs.astral.sh/uv/getting-started/installation/), open a terminal in the folder with your tracks and use your own filenames. Mix first, reference second, master last.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/), open a terminal in the folder with your tracks and use your own filenames. Put names with spaces in double quotes, like `"my mix.wav"`.
+
+Mix first, reference second, master last. Pick a new name for each master.
 
 ```sh
 uvx matchering mix.wav reference.wav master.wav
@@ -51,7 +53,7 @@ uvx matchering mix.wav studio.mgprofile studio.wav
 
 ## Python
 
-Use Python 3.11 or later.
+Use Python 3.11 or later. Run the example in the folder with your tracks.
 
 ```sh
 python -m pip install matchering

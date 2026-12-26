@@ -40,9 +40,10 @@ Troubleshooting
    stream. For formats such as M4A, check :doc:`your FFmpeg setup <installation>`.
 
 **4002 or 4102**
-   The default limit is 15 minutes per file. In Python, set ``max_length``
-   in seconds on :class:`~matchering.Config`. Check :doc:`memory use <export>`
-   before raising the limit.
+   The CLI and Python default to 15 minutes per file. In Python, set
+   ``max_length`` in seconds on :class:`~matchering.Config`. Check
+   :doc:`memory use <export>` before raising the limit. In Matchering Web,
+   `compare Browser and Local limits <https://github.com/sergree/matchering-web#browser-or-local>`_.
 
 **4005**
    Choose a different reference. A second copy of the mix with a clever

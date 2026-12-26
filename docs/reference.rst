@@ -30,7 +30,7 @@ What makes a good match?
 A quick listening test
 ----------------------
 
-Try two references separately. Keep the mix and export settings the same.
+Have two references in mind? Try them separately with the same mix and settings.
 If you used ``uvx`` in the quick start, run ``uvx matchering`` here too.
 
 .. code-block:: shell

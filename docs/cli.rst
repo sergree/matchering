@@ -5,7 +5,8 @@ Command line
 ============
 
 Pass the mix, the reference and the output path, in that order. The
-extension of the output file selects the format.
+extension of the output file selects the format. Put paths with spaces
+in double quotes, like ``"my mix.wav"``.
 
 .. code-block:: shell
 
@@ -35,10 +36,13 @@ Keep the output folder separate from the input folder.
 Using a reference album
 -----------------------
 
+Use a folder of references for a whole album or a single mix.
+With ``uvx``, start either command with ``uvx matchering``.
+
 .. code-block:: shell
 
-   matchering mixes/ references/ masters/
-   matchering song.wav references/ master.wav
+   matchering mixes/ references/ album-masters/
+   matchering song.wav references/ song-master.wav
 
 Five mixes and eight references give you five masters. Each mix uses
 the same blend of all eight references, with equal weight for each track.

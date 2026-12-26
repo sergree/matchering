@@ -13,12 +13,12 @@ One reference for an album
 
 Put your tracks in ``mixes/`` and keep ``reference.wav`` outside it.
 This command includes subfolders and writes 16-bit and 24-bit WAVs to
-``masters/``. Matchering analyzes the reference once per processing rate
+``exports/``. Matchering analyzes the reference once per processing rate
 and FFT size.
 
 .. code-block:: shell
 
-   matchering mixes/ reference.wav masters/ --recursive -b 16 -b 24
+   matchering mixes/ reference.wav exports/ --recursive -b 16 -b 24
 
 Working across sessions? Save a :class:`~matchering.Profile`. It holds
 the measurements, so you can leave the reference track on the studio machine.
@@ -38,7 +38,7 @@ The call to ``save`` keeps a copy for next time.
    profile = mg.analyze("reference.wav")
    profile.save("session.mgprofile")
    for name in ("a", "b"):
-       mg.process(f"{name}.wav", profile, [mg.pcm24(f"masters/{name}.wav")])
+       mg.process(f"{name}.wav", profile, [mg.pcm24(f"exports/{name}.wav")])
 
 To use the profile at a different sample rate, analyze the original audio
 again. See :doc:`api/profiles` for a 96 kHz example.
