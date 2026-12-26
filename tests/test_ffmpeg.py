@@ -199,6 +199,7 @@ def test_failed_decode_only_removes_its_own_file(audio, tmp_path: Path, monkeypa
     other.write_bytes(b"keep")
 
     def decode(command, **kwargs):
+        assert command[:3] == ["ffmpeg", "-nostdin", "-i"]
         Path(command[-1]).write_bytes(b"partial")
         if exit_code:
             raise subprocess.CalledProcessError(exit_code, command)

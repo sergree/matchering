@@ -9,6 +9,8 @@ We compared the NumPy resampler with [5b5bfde](https://github.com/sergree/matche
 
 These are separate tests. The first times `mg.check` on a stereo float64 array, including input validation. Peak process working set during that test fell from 2,043 to 1,372 MiB. The second runs the [target_48k case](../regress/cases.toml) with a 44.1 kHz reference. It includes file I/O and writes one 24-bit WAV without dither or previews.
 
+The [standalone resampler benchmark](../../packages/matchering-resampler/README.md#performance) times the resampling functions directly, without `mg.check`. It uses five runs per library.
+
 ## How to repeat the timing
 
 We ran each version in a separate process on an AMD Ryzen AI 7 445 laptop plugged into AC power, with Windows 11, Python 3.12.13, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0 and statsmodels 0.15.0. Times are medians after warm-up, with three runs for resampling and five for mastering. Other rate pairs and hardware can give different results.

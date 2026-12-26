@@ -80,7 +80,7 @@ Leave out `mg.log(print)` for a quiet run. [Explore the examples](https://github
 
 Matchering applies TPDF dither to 16-bit and 24-bit PCM masters by default. This changes the samples' least significant bits. To turn it off, use `--no-dither` or pass `dither=False` to `pcm16()`, `pcm24()` or `Result`.
 
-In our [Windows 11 benchmark](https://github.com/sergree/matchering/blob/master/tools/measure/BASELINE.md), a five-minute mix took 4.6 seconds and used 1.13 GiB of RAM at peak without previews.
+In our [Windows 11 benchmark](https://github.com/sergree/matchering/blob/master/tools/measure/BASELINE.md), a five-minute mix took 3.2 seconds and used 1.08 GiB of RAM at peak without previews.
 
 ## Used by
 

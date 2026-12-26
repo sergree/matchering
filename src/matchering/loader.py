@@ -113,7 +113,7 @@ def __load_with_ffmpeg(file: str | os.PathLike[str] | bytes, temp_folder: str) -
         temp_file = os.path.join(work, "decoded.wav")
         try:
             subprocess.check_call(
-                ["ffmpeg", "-i", file, temp_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                ["ffmpeg", "-nostdin", "-i", file, temp_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
         except FileNotFoundError:
             debug(

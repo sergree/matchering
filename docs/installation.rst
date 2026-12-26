@@ -32,7 +32,7 @@ If you master tracks regularly, put the command on your path.
 Use Matchering in Python
 ------------------------
 
-In your project's environment, run one of these commands.
+In your project's virtual environment, run the following command.
 
 .. code-block:: shell
 

@@ -14,7 +14,7 @@ Say your song has a quiet verse and a big chorus with a bright vocal.
 Choose a finished track with a similar chorus. Compare the kick, bass and
 vocal at roughly the same listening level. If you like the punch of the
 drums but the voice sounds too sharp, keep looking. Matchering measures
-the tonal balance of the whole track, including that voice.
+the tonal balance of the louder sections, vocals included.
 
 For more examples, see :doc:`reference`. Use audio you have permission to use.
 

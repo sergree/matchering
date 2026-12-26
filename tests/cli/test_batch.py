@@ -370,3 +370,17 @@ def test_a_failed_reference_analysis_is_not_repeated(audio, tmp_path: Path, monk
     assert code == 1 and attempts == [str(bad)]
     assert out.count("error 4101") == 1
     assert [track["error"]["code"] for track in json.loads(report.read_bytes())["tracks"]] == [4101, 4101]
+
+
+def test_reference_io_failure_is_reported_once_and_recorded_for_every_mix(audio, tmp_path: Path) -> None:
+    folder = make_folder(tmp_path / "mixes", {"a.wav": audio.target, "b.wav": audio.long_target})
+    report = tmp_path / "report.json"
+    with patch.object(ref_cli, "analyze", side_effect=OSError("read failed")) as analyze:
+        code, out = run(folder, audio.reference, tmp_path / "masters", "--report", report)
+    assert code == 1 and analyze.call_count == 1
+    assert out.count("read failed") == 1 and "Traceback" not in out
+    tracks = json.loads(report.read_bytes())["tracks"]
+    assert len(tracks) == 2
+    for track in tracks:
+        assert track["status"] == "error" and track["error"]["code"] is None
+        assert "OSError: read failed" in track["error"]["message"]

@@ -85,7 +85,7 @@ or browse :doc:`the full list of flags <cli>`.
 From Python
 -----------
 
-Install Matchering in your Python environment.
+Install Matchering in your project's virtual environment.
 
 .. code-block:: shell
 

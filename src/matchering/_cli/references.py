@@ -24,6 +24,7 @@ import math
 import os
 import shutil
 import subprocess
+import traceback
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -183,4 +184,11 @@ class References:
         except ModuleError as error:
             ui.failure(describe(error, None, self.paths, ui.ffmpeg_missing))
             self.analyses[key] = Analysis(error={"code": error.code.value, "message": error.message})
+        except Exception as error:
+            message = f"could not analyze the references: {type(error).__name__}: {error}"
+            lines = [f"error: {message}"]
+            if ui.verbose:
+                lines.extend(traceback.format_exception(error))
+            ui.failure(lines)
+            self.analyses[key] = Analysis(error={"code": None, "message": message})
         return self.analyses[key].error

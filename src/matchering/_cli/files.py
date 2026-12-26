@@ -18,9 +18,11 @@
 
 from __future__ import annotations
 
+import errno
 import os
+import shutil
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -308,7 +310,31 @@ def publish(temporary: Path, destination: Path, *, force: bool) -> None:
         os.rename(temporary, destination)
     else:
         # POSIX rename would overwrite a concurrent writer
+        _publish_new(temporary, destination)
+
+
+def _publish_new(temporary: Path, destination: Path) -> None:
+    try:
         os.link(temporary, destination)
+        return
+    except OSError as error:
+        if error.errno not in (errno.EOPNOTSUPP, errno.ENOTSUP, errno.ENOSYS, errno.EPERM):
+            raise
+
+    # Some external drives have no hard links. Keep exclusive creation even during a race.
+    with temporary.open("rb") as source:
+        output = destination.open("xb")
+        created = None
+        try:
+            with output:
+                created = os.fstat(output.fileno())
+                shutil.copyfileobj(source, output)
+        except BaseException:
+            # Remove only our incomplete copy, including on Ctrl+C or a failed flush
+            with suppress(OSError):
+                if created is not None and os.path.samestat(created, destination.lstat()):
+                    destination.unlink()
+            raise
 
 
 @contextmanager

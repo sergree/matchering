@@ -219,9 +219,7 @@ class Config:
         _check(internal_sample_rate > 0, '"internal_sample_rate" must be greater than 0')
         _check(isinstance(internal_sample_rate, int), '"internal_sample_rate" must be an integer')
         if internal_sample_rate not in TESTED_SAMPLE_RATES:
-            debug(
-                "Using an internal sample rate other than 44100 has not been tested properly! Use it at your own risk!"
-            )
+            debug(f"The internal sample rate of {internal_sample_rate} Hz has not been tested properly.")
         self.internal_sample_rate = internal_sample_rate
         # The duration checks below depend on the FFT size
         if fft_size == "auto":

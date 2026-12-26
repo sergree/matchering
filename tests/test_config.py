@@ -260,7 +260,7 @@ def test_only_untested_sample_rates_print_the_warning(log) -> None:
     Config(internal_sample_rate=96000, fft_size="auto")
     assert not log.debug_text()
     Config(internal_sample_rate=88200, fft_size="auto")
-    assert "has not been tested properly" in log.debug_text()
+    assert "88200 Hz has not been tested properly" in log.debug_text()
 
 
 OPTIMIZED_CHILD = """

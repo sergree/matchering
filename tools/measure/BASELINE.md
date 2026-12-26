@@ -1,5 +1,27 @@
 # Processing time and peak memory
 
+## Five-minute mix in 2.1.0
+
+On December 26, 2026, we tested a local build of Matchering 2.1.0 on Windows 11 with Python 3.12.13, NumPy 2.5.5, SciPy 1.18.1, SoundFile 0.14.0 and psutil 7.2.2. Each run started in a fresh process and wrote one 16-bit WAV with the default settings.
+
+| Previews | Median time | Peak RAM | Peak commit |
+|---|---:|---:|---:|
+| Off | 3.2 s | 1.08 GiB | 1.75 GiB |
+| On | 3.3 s | 1.19 GiB | 1.89 GiB |
+
+Each row shows the median time and the highest memory peaks across three runs. Peak RAM is the largest working set Windows reported for the process, also called its resident set size (RSS). Commit includes memory Windows has promised to the process even if it is outside RAM.
+
+The mix is the first five minutes of `t_long_44100.wav`. The reference is `r_elec_44100.wav` (3 min 30 s). Both are synthetic stereo tracks at 44.1 kHz. To repeat the measurement, run these commands from the repository root with Matchering and psutil installed.
+
+```sh
+python tools/regress/synthetic.py .regress-audio/synthetic
+python tools/measure/baseline.py --audio .regress-audio --only long_5min --repeat 3 --out .regress-audio/five-minute.md
+```
+
+## Development baseline
+
+This baseline predates the new resampler, LOWESS implementation and convolution optimizations in 2.1.0.
+
 Matchering 2.1.0.dev0, 2026-12-16. Each run uses a fresh process, the default `Config`, and one 16-bit WAV output.
 
 - numpy 2.5.5, scipy 1.18.1, soundfile 0.14.0, resampy 0.4.3, statsmodels 0.15.0, psutil 7.2.2

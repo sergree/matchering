@@ -46,7 +46,7 @@ With ``uvx``, start either command with ``uvx matchering``.
 
 Five mixes and eight references give you five masters. Each mix uses
 the same blend of all eight references, with equal weight for each track.
-The track numbers can be different.
+The two folders can contain different numbers of tracks.
 `See the five-track ONOMARIKO demo <../#developers>`_.
 
 Matchering reads audio files directly inside ``references/`` in filename
