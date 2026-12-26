@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 2.1.0 - 2026-12-26
 
 **Upgrading from 2.0.6?** You'll need Python 3.11 or later (previously 3.8 or later). The CLI now ships with Matchering. If you still use the standalone CLI, [download the latest `mg_cli.py`](https://github.com/sergree/matchering-cli/blob/master/mg_cli.py). Older copies fail on startup because they read package attributes that have been removed.
 

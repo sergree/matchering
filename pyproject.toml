@@ -1,6 +1,6 @@
 [project]
 name = "matchering"
-version = "2.1.0.dev0"
+version = "2.1.0"
 description = "Audio Matching and Mastering Python Library"
 readme = "README.md"
 license = "GPL-3.0-or-later"
