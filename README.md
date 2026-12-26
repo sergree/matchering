@@ -6,6 +6,7 @@
   <a href="https://github.com/sergree/matchering/blob/master/LICENSE"><img src="https://img.shields.io/pypi/l/matchering" alt="License"></a>
   <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/v/matchering" alt="PyPI"></a>
   <a href="https://pypi.org/project/matchering/"><img src="https://img.shields.io/pypi/pyversions/matchering" alt="Python versions"></a>
+  <a href="https://doi.org/10.5281/zenodo.25668473"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25668473.svg" alt="DOI 10.5281/zenodo.25668473"></a>
 </p>
 
 Free, open source audio mastering. Pick a [reference track](https://sergree.github.io/matchering/docs/reference.html) with the sound you want. Matchering uses it as a guide for loudness, tonal balance and stereo width.
