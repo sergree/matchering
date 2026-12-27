@@ -26,6 +26,7 @@
     const play = panel.querySelector('.play');
     const status = panel.querySelector('.status');
     const announce = panel.querySelector('.announcement');
+    const timeline = panel.querySelector('.timeline');
     const seek = panel.querySelector('.seek');
     const canvas = panel.querySelector('.waveform');
     const elapsed = panel.querySelector('.elapsed');
@@ -39,8 +40,17 @@
     let loading;
     let playback;
     let frame;
+    let gesture;
 
     function draw() {
+      const time = gesture?.preview ?? position;
+      const label = clock(time);
+      if (elapsed.textContent !== label || !seek.hasAttribute('aria-valuetext')) {
+        elapsed.textContent = label;
+        seek.setAttribute('aria-valuetext', label + ' of ' + clock(Math.round(duration)));
+      }
+      seek.value = Math.round(1000 * time / duration);
+
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const scale = window.devicePixelRatio || 1;
@@ -51,7 +61,7 @@
       }
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const cursor = width * position / duration;
+      const cursor = width * time / duration;
       const accent = version ? '#fed535' : '#d3deec';
       const count = Math.min(peaks.length, Math.max(1, Math.floor(width / 4)));
       const step = width / count;
@@ -79,12 +89,6 @@
         position = (playback.offset + Math.max(0, context.currentTime - playback.start)) % duration;
         frame = requestAnimationFrame(update);
       }
-      const label = clock(position);
-      if (elapsed.textContent !== label || !seek.hasAttribute('aria-valuetext')) {
-        elapsed.textContent = label;
-        seek.setAttribute('aria-valuetext', label + ' of ' + clock(Math.round(duration)));
-      }
-      seek.value = Math.round(1000 * position / duration);
       draw();
     }
 
@@ -216,13 +220,62 @@
     auto.addEventListener('change', () => {
       if (playback) switchAt = context.currentTime + interval;
     });
-    seek.addEventListener('input', () => {
-      const offset = Math.min(duration - 0.001, duration * seek.valueAsNumber / 1000);
+
+    function seekTo(time) {
       const playing = !!playback;
       if (playing) stop();
-      position = offset;
+      position = Math.min(duration - 0.001, time);
       if (playing) start(0.03);
       else update();
+    }
+    seek.addEventListener('input', () => seekTo(duration * seek.valueAsNumber / 1000));
+
+    // A native range can jump on touchstart, before the browser decides to scroll.
+    // Keep it for keyboard and assistive input. Handle pointers on the timeline.
+    function timeAt(event) {
+      const { left, width } = timeline.getBoundingClientRect();
+      return duration * Math.max(0, Math.min(1, (event.clientX - left) / width));
+    }
+
+    timeline.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      timeline.setPointerCapture(event.pointerId);
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if (event.pointerType !== 'touch') {
+        event.preventDefault();
+        seek.focus({ preventScroll: true });
+        seekTo(timeAt(event));
+      }
+    });
+    timeline.addEventListener('pointermove', event => {
+      if (event.pointerId !== gesture?.id) return;
+      if (event.pointerType !== 'touch') {
+        if (event.clientX !== gesture.x) seekTo(timeAt(event));
+        gesture.x = event.clientX;
+        return;
+      }
+      if (gesture.preview === undefined) {
+        const dx = Math.abs(event.clientX - gesture.x);
+        const dy = Math.abs(event.clientY - gesture.y);
+        if (Math.max(dx, dy) < 16) return;
+        if (dy >= dx) {
+          gesture = null;
+          return;
+        }
+      }
+      gesture.preview = timeAt(event);
+      draw();
+    });
+    // Scrolling cancels the pointer without a pointerup. Only commit a completed touch.
+    timeline.addEventListener('pointerup', event => {
+      if (event.pointerId !== gesture?.id || event.pointerType !== 'touch') return;
+      gesture = null;
+      seekTo(timeAt(event));
+    });
+    timeline.addEventListener('lostpointercapture', event => {
+      if (event.pointerId !== gesture?.id) return;
+      gesture = null;
+      draw();
     });
 
     balance();
